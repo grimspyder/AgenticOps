@@ -110,3 +110,10 @@ coverage.xml
 *.tmp
 *.temp
 *.backup
+
+# Runtime databases (may contain private task and conversation data)
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3

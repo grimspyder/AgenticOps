@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>AgenticOps — Mission Control</title>
+  <link rel="stylesheet" href="/style.css">
+  <script type="module" src="/app.mjs"></script>
+</head>
+<body>
+  <a href="#main" class="skip">Skip to mission overview</a>
+  <header class="topbar"><div class="shell bar">
+    <div class="brand"><span class="mark" aria-hidden="true"><svg viewBox="0 0 36 36"><path d="M18 5 31 18 18 31 5 18Z M18 11 25 18 18 25 11 18Z M2 18h9m14 0h9"/></svg></span><strong>Agentic<span>Ops</span></strong><small>MISSION CONTROL</small></div>
+    <div class="controls"><label for="boards" class="sr">Project board</label><select id="boards" disabled><option>Loading boards…</option></select><button id="refresh" type="button" title="Refresh board" aria-label="Refresh board">↻</button></div>
+  </div></header>
+  <main class="shell" id="main">
+    <div class="system" id="sync" role="status"><span class="dot"></span><span id="sync-text">Reading Hermes Kanban…</span></div>
+    <p class="notice" id="notice" role="alert" hidden></p>
+    <section class="brief" aria-labelledby="mission">
+      <div class="brief-copy"><div class="eyebrow">01 / MISSION BRIEF</div><h1 id="mission">Mission control</h1><p id="direction">Connecting to your native Hermes board.</p><div class="summary" id="summary">Waiting for project data</div></div>
+      <svg class="orbit" viewBox="0 0 420 330" aria-hidden="true"><defs><pattern id="dots" width="15" height="15" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r="1" fill="#aac298" opacity=".27"/></pattern></defs><path fill="url(#dots)" d="M0 0h420v330H0z"/><g class="orbit-grid"><circle cx="255" cy="164" r="132"/><circle cx="255" cy="164" r="98"/><circle cx="255" cy="164" r="64"/><circle cx="255" cy="164" r="30"/><path d="M98 164h314M255 7v314M145 54l220 220M145 274 365 54"/></g><path class="orbit-accent" d="M157 164a98 98 0 0 1 98-98m0 196a98 98 0 0 0 98-98m-98 0 70-70"/><circle class="orbit-signal" cx="325" cy="94" r="6"/><circle class="orbit-signal faint" cx="255" cy="164" r="4"/></svg>
+    </section>
+    <div class="signals">
+      <section class="panel metric"><div class="eyebrow">SCOPE DELIVERED</div><div class="number" id="percent">—</div><progress id="progress" max="100" value="0" aria-label="Current scope delivered"></progress><p id="scope">Waiting for the board</p></section>
+      <section class="panel metric"><div class="eyebrow">ESTIMATED FINISH</div><div class="forecast" id="forecast">Waiting for data</div><p id="forecast-note"></p><details><summary>How we estimate</summary><p>We use the last four weeks of native task completions. A date range requires five deliveries across at least two weeks, including a delivery this week. The range assumes similar task sizes, pace and scope; it pauses if work is blocked.</p></details></section>
+      <section class="panel metric next"><div class="eyebrow">OPERATOR FOCUS</div><div id="focus"><p>Waiting for the board.</p></div></section>
+    </div>
+    <section class="work" aria-labelledby="work-title">
+      <div class="section-head"><div><div class="eyebrow">02 / DELIVERY FLOW</div><h2 id="work-title">Work in motion</h2></div><button class="primary" id="new-task" disabled>＋ New task</button></div>
+      <div class="lanes" id="lanes" aria-label="Project tasks by stage"></div>
+    </section>
+    <section class="work" aria-labelledby="crew-title"><div class="section-head"><div><div class="eyebrow">03 / CREW TELEMETRY</div><h2 id="crew-title">Agent roster</h2></div><p>Task activity on this board</p></div><div class="crew" id="crew"></div></section>
+    <footer><span>AGENTICOPS <b>×</b> HERMES KANBAN</span><span>Local workspace · Native task data</span></footer>
+  </main>
+  <dialog id="detail" aria-labelledby="task-heading"><div class="dialog-head"><span class="eyebrow">TASK INSPECTOR</span><button class="close" type="button" aria-label="Close task inspector">×</button></div><div id="task-detail" aria-live="polite"><h2 id="task-heading">Loading task…</h2></div></dialog>
+  <dialog id="create" aria-labelledby="create-heading"><div class="dialog-head"><span class="eyebrow">HERMES KANBAN</span><button class="close" type="button" aria-label="Close new task form">×</button></div><h2 id="create-heading">New task</h2><p>Create an unassigned task. It won’t start a worker until you assign it.</p><form id="create-form"><label>Task title<input name="title" maxlength="140" required></label><label>Brief <span class="muted">(optional)</span><textarea name="notes" rows="5" maxlength="6000" placeholder="What should be delivered, and how will it be verified?"></textarea></label><p id="create-error" class="error" role="alert" hidden></p><button class="primary" type="submit">Create task</button></form></dialog>
+</body>
+</html>

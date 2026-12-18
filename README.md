@@ -1,123 +1,35 @@
-# AgenticOps - Mission Control Dashboard
+# AgenticOps Mission Control
 
-A centralized mission control dashboard for managing AI agents, projects, and tasks in real-time.
+An early Hermes-native project operations cockpit. Hermes Kanban is the source of truth for boards, tasks, dependencies and worker history. This first slice shows project scope, work by stage, task details and notes, and a cautious completion forecast. Operators can create unassigned tasks, add updates, and assign ready or dependent work to installed Hermes profiles.
 
-## Overview
+## Run locally
 
-AgenticOps provides a unified interface to:
-- Track multiple projects and their progress
-- Monitor AI agent status and activity
-- Log agent tasks, outputs, and issues
-- Coordinate agent workflows
+Install Node.js 18+ and [Hermes Agent](https://hermes-agent.nousresearch.com/docs); make sure `hermes` is on PATH. From this repository:
 
-## Features
-
-- 📊 **Real-time project tracking** - Monitor project status, progress, and tasks
-- 🤖 **Agent status monitoring** - See what each agent is working on
-- 📋 **Task management** - Create, assign, and track tasks with priorities
-- ⚡ **Activity feed** - Log of all actions and changes
-- 🔔 **Issue tracking** - Monitor agent errors and blockers
-- 🎯 **Progress visualization** - Visual progress bars and statistics
-
-## Tech Stack
-
-- **HTML5** - Semantic markup
-- **CSS3** - Custom properties, Grid, Flexbox
-- **JavaScript (ES6+)** - Vanilla JS, no frameworks
-- **LocalStorage** - Data persistence
-
-## Getting Started
-
-1. Clone the repository:
-   ```bash
-   git clone https://github.com/grimspyder/AgenticOps.git
-   ```
-
-2. Open the dashboard:
-   ```bash
-   # Simply open in browser
-   open projects/mission-control/index.html
-   
-   # Or serve locally
-   npx serve .
-   ```
-
-3. The dashboard will initialize with demo data on first load.
-
-## Project Structure
-
-```
-projects/
-├── .gitignore                 # Security-focused gitignore
-├── README.md                  # This file
-├── CONTRIBUTING.md            # Contribution guidelines
-├── .github/
-│   ├── workflows/
-│   │   └── ci-cd.yml         # CI/CD pipeline
-│   └── ISSUE_TEMPLATE/       # Issue templates
-└── mission-control/
-    ├── index.html            # Main dashboard
-    ├── .gitignore
-    └── assets/
-        ├── data.js           # Data model & persistence
-        └── app.js           # UI controller
+```bash
+node mission-control/server.mjs
 ```
 
-## Data Model
+Open http://127.0.0.1:3033. Use `PORT` to change the port or `AGENTICOPS_HERMES` to select the Hermes executable. The server is restricted to loopback, has no remote authentication, and must not be exposed via a proxy or public network. Assignment can trigger actual agent work. New tasks are unassigned by default.
 
-### Projects
-- Name, description, problem statement, solution
-- Status (not_started, in_progress, completed, on_hold, blocked)
-- Progress percentage
-- Tasks list
-- Owner, dates
+The app reads the default Hermes profile's Kanban boards. The roster shows board task assignments, **not verified live agent presence**. It refreshes every 30 seconds while visible. The native Hermes dispatcher controls execution and must be configured separately.
 
-### Tasks
-- Title, description, status, priority
-- Assignee (agent or human)
-- Due date, dependencies
-- Agent activity tracking
+## Estimates
 
-### Agents
-- Name, role, capabilities
-- Status (active, idle, error)
-- Current task
-- Activity logs
-- Issue tracking
-- Statistics (tasks completed, errors)
+The finish range is an illustrative throughput heuristic, not a promise or statistical confidence interval. It requires at least five completed tasks over at least two weeks, with one completed in the past week. It assumes comparable task sizes, constant scope and pace; blocked work suppresses the estimate. Review items count as remaining, not delivered. No historical data means no estimate.
 
-## Usage
+## Test
 
-### Creating a Project
-1. Click **"+ New Project"** in the header
-2. Fill in project details (name, description, problem, solution)
-3. Set target end date and owner
+```bash
+node --test mission-control/model.test.mjs
+```
 
-### Adding Tasks
-1. Click on a project card
-2. Click **"+ Add Task"** in the project detail panel
-3. Fill in task details and assign to an agent
+## Current limitations
 
-### Tracking Agents
-- Agent cards show current status and task
-- Click on tasks to mark them complete
-- Agents automatically update when tasks are done
+Early preview: no authentication, external access, imported OpenClaw data, native project editing, live log streaming, full review management, or proven dispatcher end-to-end execution yet. Existing historical data is not migrated or deleted. The older OpenClaw implementation is available in git history.
 
-### Data Persistence
-All data is stored in your browser's **LocalStorage**. 
-- Data persists between sessions
-- Can be cleared by clearing browser data
+The previously tracked SQLite database is removed from the current tree but remains accessible in public git history. Treat its contents as exposed; coordinate a separate history cleanup if appropriate.
 
-## Security
+## UX research
 
-- No sensitive data stored in repo
-- Environment variables for API keys (future)
-- Comprehensive `.gitignore` for security
-
-## Contributing
-
-See [CONTRIBUTING.md](./CONTRIBUTING.md) for guidelines.
-
-## License
-
-MIT
+[Linear project graph](https://linear.app/docs/project-graph) informed the need for measured velocity and changing scope. [Linear updates](https://linear.app/docs/initiative-and-project-updates) informed brief/status context. [NN/g system status](https://www.nngroup.com/articles/visibility-system-status/) and [progressive disclosure](https://www.nngroup.com/articles/progressive-disclosure/) informed the overview, sync indication and task inspector.
