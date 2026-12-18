@@ -32,7 +32,9 @@ For a task waiting in review, **Approve & deliver** requires a decision note and
 
 ## Estimates
 
-The finish range is an illustrative throughput heuristic, not a promise or statistical confidence interval. It requires at least five completed tasks over at least two weeks, with one completed in the past week. It assumes comparable task sizes, constant scope and pace; blocked work suppresses the estimate. Review items count as remaining, not delivered. No historical data means no estimate.
+**Estimated finish** is a slower-to-faster throughput scenario for the remaining tasks, not a deadline or statistical confidence interval. It requires at least five deliveries across two of four rolling weeks, including one in the past seven days. It assumes similar task sizes, pace, and no further scope additions. The estimate pauses for blocked work, stalled delivery, or when recent additions match or exceed deliveries on a board with at least two weeks of task history. It cannot predict a finish before scheduled work becomes eligible.
+
+**Delivery vs. new scope** compares task creation and completion over the last 28 days. Review is not delivery. The comparison is reconstructed from cards still on the board; archived and deleted cards are excluded, and reopened cards can lose their earlier completion. It is not an immutable scope-change ledger.
 
 ## Test
 
@@ -48,4 +50,4 @@ The previously tracked SQLite database is removed from the current tree but rema
 
 ## UX research
 
-[Linear project graph](https://linear.app/docs/project-graph) informed the need for measured velocity and changing scope. [Linear updates](https://linear.app/docs/initiative-and-project-updates) informed brief/status context. [NN/g system status](https://www.nngroup.com/articles/visibility-system-status/) and [progressive disclosure](https://www.nngroup.com/articles/progressive-disclosure/) informed the overview, sync indication and task inspector.
+[Linear project graph](https://linear.app/docs/project-graph) informed the delivery and scope comparison. [The Kanban Guide](https://kanbanguides.org/the-kanban-guide/2025.5/pdf/kanban-guide.v2025.5.en.pdf) informed the use of actual completed-task counts per time period. [Linear updates](https://linear.app/docs/initiative-and-project-updates) informed brief/status context. [NN/g system status](https://www.nngroup.com/articles/visibility-system-status/) and [progressive disclosure](https://www.nngroup.com/articles/progressive-disclosure/) informed the overview, sync indication and task inspector.

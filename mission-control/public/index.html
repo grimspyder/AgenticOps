@@ -7,6 +7,7 @@
   <title>AgenticOps — Mission Control</title>
   <link rel="stylesheet" href="/style.css">
   <link rel="stylesheet" href="/inspector.css">
+  <link rel="stylesheet" href="/forecast.css">
   <script type="module" src="/app.mjs"></script>
 </head>
 <body>
@@ -24,9 +25,14 @@
     </section>
     <div class="signals">
       <section class="panel metric"><div class="eyebrow">SCOPE DELIVERED</div><div class="number" id="percent">—</div><progress id="progress" max="100" value="0" aria-label="Current scope delivered"></progress><p id="scope">Waiting for the board</p></section>
-      <section class="panel metric"><div class="eyebrow">ESTIMATED FINISH</div><div class="forecast" id="forecast">Waiting for data</div><p id="forecast-note"></p><details><summary>How we estimate</summary><p>We use the last four weeks of native task completions. A date range requires five deliveries across at least two weeks, including a delivery this week. The range assumes similar task sizes, pace and scope; it pauses if work is blocked.</p></details></section>
+      <section class="panel metric"><div class="eyebrow">ESTIMATED FINISH</div><div class="forecast" id="forecast">Waiting for data</div><p id="forecast-note"></p><details><summary>How we estimate</summary><p id="forecast-method">The estimate is based on four rolling weeks of completed tasks. It needs at least five deliveries across two weeks, with at least one in the last seven days. The range is a slower-to-faster pace scenario for the current scope, not a deadline or probability.</p><p id="forecast-pace"></p></details></section>
       <section class="panel metric next"><div class="eyebrow">OPERATOR FOCUS</div><div id="focus"><p>Waiting for the board.</p></div></section>
     </div>
+    <section class="panel history" aria-labelledby="history-title">
+      <div class="history-head"><div><div class="eyebrow">RELEASE SIGNAL</div><h2 id="history-title">Delivery vs. new scope</h2><p id="scope-note">Waiting for recent task activity.</p></div><div class="history-legend"><span class="legend-add">Added</span><span class="legend-done">Delivered</span></div></div>
+      <ol id="history-weeks" class="history-weeks" aria-label="Rolling weekly task activity, oldest to newest"></ol>
+      <p class="history-foot">Last 28 days · counts only tasks still on this board; archived, removed, or reopened deliveries may not appear.</p>
+    </section>
     <section class="work" aria-labelledby="work-title">
       <div class="section-head"><div><div class="eyebrow">02 / DELIVERY FLOW</div><h2 id="work-title">Work in motion</h2></div><button class="primary" id="new-task" disabled>＋ New task</button></div>
       <div class="lanes" id="lanes" aria-label="Project tasks by stage"></div>

@@ -21,7 +21,7 @@ if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error('Invali
 const host = `127.0.0.1:${port}`;
 const origin = `http://${host}`;
 const profiles = ['default', 'codewright', 'scout', 'validator'];
-const assets = { '/': ['index.html', 'text/html'], '/app.mjs': ['app.mjs', 'text/javascript'], '/model.mjs': ['model.mjs', 'text/javascript'], '/inspector.mjs': ['inspector.mjs', 'text/javascript'], '/review.mjs': ['review.mjs', 'text/javascript'], '/style.css': ['style.css', 'text/css'], '/inspector.css': ['inspector.css', 'text/css'] };
+const assets = { '/': ['index.html', 'text/html'], '/app.mjs': ['app.mjs', 'text/javascript'], '/model.mjs': ['model.mjs', 'text/javascript'], '/inspector.mjs': ['inspector.mjs', 'text/javascript'], '/review.mjs': ['review.mjs', 'text/javascript'], '/style.css': ['style.css', 'text/css'], '/inspector.css': ['inspector.css', 'text/css'], '/forecast.css': ['forecast.css', 'text/css'] };
 const slug = /^[a-z0-9][a-z0-9-]{0,63}$/;
 const taskId = /^t_[a-f0-9]{8,64}$/;
 const pending = new Map();

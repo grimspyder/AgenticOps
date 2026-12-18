@@ -20,18 +20,38 @@ async function api(path, options = {}) {
 function sync(text, error = false) { $('#sync').dataset.state = error ? 'error' : 'ok'; $('#sync-text').textContent = text; }
 function notice(text) { $('#notice').hidden = !text; $('#notice').textContent = text || ''; }
 function optionHTML() { return state.boards.map(b => `<option value="${escape(b.slug)}" ${b.slug === state.board ? 'selected' : ''}>${escape(b.name || b.slug)}</option>`).join(''); }
+function renderForecast(f, remaining) {
+  const labels = {
+    empty:['No scope yet','Add tasks to start tracking delivery.'],
+    complete:['Scope delivered','Every task in the current scope is done.'],
+    blocked:['Paused · blocked work','Resolve blocked tasks before relying on a finish date.'],
+    stalled:['Paused · no recent delivery','Nothing was delivered in the last seven days. The older pace may no longer apply.'],
+    'scope-growing':['Paused · scope not shrinking','In the last 14 days, new work matched or outpaced deliveries. Cut or freeze scope to make a finish date useful.'],
+    learning:['Not enough history',`${f.sample} delivered in ${f.activeWeeks} of the last 4 weeks. Need at least 5 deliveries across 2 weeks.`],
+  };
+  const copy = f.state==='estimated' ? [`${date(f.early)} – ${date(f.late)}`,`Current scope only · ${remaining} left · based on ${f.sample} recent deliveries.`] : labels[f.state];
+  [$('#forecast').textContent,$('#forecast-note').textContent] = copy;
+  $('#forecast').dataset.state = f.state;
+  $('#forecast-pace').textContent = f.rate ? `Modeled pace: ${f.rate.slow.toFixed(1)}–${f.rate.fast.toFixed(1)} tasks per week.${f.scheduleFloor ? ` The window also respects a task scheduled for ${date(f.scheduleFloor)}.` : ''}` : '';
+  $('#scope-note').textContent = `${f.recent.added} added · ${f.recent.delivered} delivered in the last 14 days`;
+  const max = Math.max(1,...f.activity.flatMap(b=>[b.added,b.delivered]));
+  $('#history-weeks').innerHTML = f.activity.map(({added,delivered},i) => {
+    const height = n => n ? Math.max(2,Math.round(n/max*45)) : 0;
+    const a = height(added), d = height(delivered);
+    return `<li><span class="micro">${['22–28 days ago','15–21 days ago','8–14 days ago','Last 7 days'][i]}</span><div class="history-pair"><svg viewBox="0 0 46 50" aria-hidden="true" preserveAspectRatio="xMidYMax meet"><path d="M0 49 H46" class="history-base"/><rect x="4" y="${49-a}" width="16" height="${a}" rx="2" class="bar-added"/><rect x="26" y="${49-d}" width="16" height="${d}" rx="2" class="bar-done"/></svg><small>${added} added<br>${delivered} delivered</small></div></li>`;
+  }).join('');
+}
 function render(snapshot) {
   state.snapshot = snapshot; state.tasks = snapshot.tasks;
   $('#new-task').disabled = false;
-  const {groups,counts,total,remaining,percent,forecast} = summarize(state.tasks);
+  const {groups,counts,total,remaining,percent,forecast} = summarize(state.tasks, snapshot.syncedAt / 1000);
   document.title = `${snapshot.board.name} — AgenticOps`;
   $('#mission').textContent = snapshot.board.name;
   $('#direction').textContent = snapshot.board.description || 'A shared view of your project’s work, direction and delivery.';
   $('#summary').textContent = !total ? 'No work has been added to this board yet.' : `${counts.running} IN FLIGHT   /   ${counts.review} IN REVIEW   /   ${counts.blocked} BLOCKED`;
   $('#percent').textContent = `${percent}%`; $('#progress').value = percent;
   $('#scope').textContent = `${counts.done} delivered of ${total} current tasks · ${remaining} remaining`;
-  const forecastText = {empty:['No scope yet','Add tasks to start tracking delivery.'],complete:['Scope delivered','Every task in the current scope is done.'],blocked:['Blocked · no estimate','Resolve blockers before relying on a finish date.'],learning:['Learning the pace',`${forecast.sample} recent deliveries observed. Not enough history for a reliable range.`],estimated:forecast.state === 'estimated' ? [`${date(forecast.early)} – ${date(forecast.late)}`,`Heuristic based on ${forecast.sample} task completions in the last 28 days. Scope and pace may change.`] : ['', '']};
-  [$('#forecast').textContent,$('#forecast-note').textContent] = forecastText[forecast.state];
+  renderForecast(forecast, remaining);
   let attention = [...groups.blocked,...groups.review,...groups.running,...groups.upcoming].slice(0,2);
   $('#focus').innerHTML = attention.length ? attention.map(t => `<button class="focus-button" data-task="${escape(t.id)}"><span class="micro">${escape(label(t.status).toUpperCase())}</span><strong>${escape(t.title)} →</strong></button>`).join('') : `<p>${total ? 'All current work is delivered.' : 'Create a task to define the next outcome.'}</p>`;
   $('#lanes').innerHTML = lanes.map(([key,title]) => `<section class="lane" aria-label="${title}"><h3><span class="status-dot tone-${key}"></span>${title}<b>${groups[key].length}</b></h3>${groups[key].length ? groups[key].map(t => `<button class="card" data-task="${escape(t.id)}"><span class="micro">${escape(label(t.status))}</span><strong>${escape(t.title)}</strong><span class="micro">${escape(t.assignee || 'Unassigned')}</span></button>`).join('') : '<p class="empty">Nothing here</p>'}</section>`).join('');
