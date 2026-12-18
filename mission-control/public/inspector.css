@@ -1,0 +1,6 @@
+.inspector-bar {display:flex;align-items:center;justify-content:space-between;gap:12px}
+.inspector-bar h3 {margin:0}
+#worker-output {margin-top:14px}
+#worker-output summary {font-weight:650;color:var(--teal)}
+#log-output {white-space:pre-wrap;overflow-wrap:anywhere;max-height:260px;overflow:auto;background:#101411;border:1px solid var(--line);border-radius:8px;padding:12px;color:#d5ddd1;font:.75rem/1.5 var(--mono)}
+#log-output:empty {display:none}

@@ -11,7 +11,7 @@ if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error('Invali
 const host = `127.0.0.1:${port}`;
 const origin = `http://${host}`;
 const profiles = ['default', 'codewright', 'scout', 'validator'];
-const assets = { '/': ['index.html', 'text/html'], '/app.mjs': ['app.mjs', 'text/javascript'], '/model.mjs': ['model.mjs', 'text/javascript'], '/style.css': ['style.css', 'text/css'] };
+const assets = { '/': ['index.html', 'text/html'], '/app.mjs': ['app.mjs', 'text/javascript'], '/model.mjs': ['model.mjs', 'text/javascript'], '/inspector.mjs': ['inspector.mjs', 'text/javascript'], '/style.css': ['style.css', 'text/css'], '/inspector.css': ['inspector.css', 'text/css'] };
 const slug = /^[a-z0-9][a-z0-9-]{0,63}$/;
 const taskId = /^t_[a-f0-9]{8,64}$/;
 const pending = new Map();
@@ -83,7 +83,7 @@ const server = createServer(async (req, res) => {
     if (req.method === 'POST') {
       requireValue(req.headers['x-agenticops'] === 'local' && (!req.headers.origin || req.headers.origin === origin) && req.headers['sec-fetch-site'] !== 'cross-site', 'Cross-origin writes are not allowed.', 403);
     }
-    const match = path.match(/^\/api\/boards\/([^/]+)(?:\/tasks(?:\/([^/]+)(?:\/(comment|assign))?)?)?$/);
+    const match = path.match(/^\/api\/boards\/([^/]+)(?:\/tasks(?:\/([^/]+)(?:\/(comment|assign|log))?)?)?$/);
     if (!match) return send(404, {error:'Not found.'});
     const [, board, id, action] = match;
     requireValue(slug.test(board) && (!id || taskId.test(id)), 'Invalid board or task identifier.');
@@ -99,6 +99,12 @@ const server = createServer(async (req, res) => {
       return send(200, data);
     }
     if (req.method === 'GET' && id && !action) return send(200, await coalesce(`task:${board}:${id}`, () => cli([...prefix, 'show', id, '--json'])));
+    if (req.method === 'GET' && id && action === 'log') {
+      const detail = await cli([...prefix, 'show', id, '--json']);
+      if (!detail.runs?.length) return send(200, {available:false, output:'No worker run has been recorded for this task yet.', syncedAt:Date.now()});
+      const output = await coalesce(`log:${board}:${id}`, () => cli([...prefix, 'log', id, '--tail', '12000'], false));
+      return send(200, {available:!!output, output:output || 'No worker output is available yet.', syncedAt:Date.now()});
+    }
     if (req.method === 'POST' && !id && path.endsWith('/tasks')) {
       const data = await body(req);
       const title = text(data.title, 140, 'task title');
@@ -108,7 +114,7 @@ const server = createServer(async (req, res) => {
       const result = await cli([...prefix, 'create', '--json', `--body=${notes}`, `--idempotency-key=agenticops-${key}`, '--', title]);
       return send(201, result);
     }
-    if (req.method === 'POST' && id && action) {
+    if (req.method === 'POST' && id && ['comment','assign'].includes(action)) {
       const data = await body(req);
       if (action === 'comment') await cli([...prefix, 'comment', '--author', 'operator', '--', id, text(data.text, 2400, 'comment')], false);
       else {

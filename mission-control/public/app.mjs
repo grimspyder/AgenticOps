@@ -1,9 +1,10 @@
 import { summarize, lanes } from '/model.mjs';
+import { handoff, latestRun, runStatus } from '/inspector.mjs';
 const $ = (s, root = document) => root.querySelector(s);
 const escape = x => String(x ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const label = x => ({triage:'Triage',todo:'Waiting on dependencies',ready:'Ready',scheduled:'Scheduled',running:'In flight',review:'In review',blocked:'Blocked',done:'Delivered'}[x] || x);
 const roster = [['default','FX','Felix','Coordinator'],['codewright','CW','CodeWright','Engineering'],['scout','SC','Scout','Research'],['validator','VA','Validator','Verification']];
-const state = {board:null, boards:[], tasks:[], selected:null, snapshot:null, loading:false, revision:0, timer:null, key:crypto.randomUUID()};
+const state = {board:null, boards:[], tasks:[], selected:null, snapshot:null, loading:false, revision:0, timer:null, key:crypto.randomUUID(), logTimer:null, logLoading:false};
 const date = seconds => new Intl.DateTimeFormat(undefined,{month:'short',day:'numeric',year:'numeric'}).format(new Date(seconds * 1000));
 function relative(seconds) {
   if (!seconds) return 'Time unavailable';
@@ -50,13 +51,18 @@ async function load() {
 }
 function detailHTML(d) {
   const t=d.task, comments = d.comments || [], events = d.events || [], runs = d.runs || [];
-  const runList = runs.slice(-4).reverse().map(r=>`<li><p>${escape(r.status || r.outcome || 'Run recorded')} ${escape(r.outcome ? `· ${r.outcome}` : '')}</p></li>`).join('');
+  const orderedRuns = [...runs].sort((a,b)=>(b.started_at || 0)-(a.started_at || 0) || (b.id || 0)-(a.id || 0));
+  const run = latestRun(runs);
+  const summary = handoff(d);
+  const heartbeat = [...events].reverse().find(e=>e.kind === 'heartbeat');
+  const runList = orderedRuns.slice(0,4).map(r=>`<li><p>${escape(runStatus(r))} · ${escape(r.profile || 'Unknown worker')}</p><span class="micro">${r.started_at ? `Started ${relative(r.started_at)}` : 'Start time unavailable'}${r.ended_at ? ` · ended ${relative(r.ended_at)}` : ''}</span>${r.error ? `<p class="error">${escape(r.error)}</p>`:''}</li>`).join('');
+  const runPanel = `<div class="task-section"><div class="inspector-bar"><h3>Worker run</h3><button type="button" id="refresh-task">Refresh details</button></div><p><strong>${escape(runStatus(run))}</strong>${run?.profile ? ` · ${escape(run.profile)}` : ''}</p><p class="micro">${heartbeat ? `Last recorded heartbeat ${relative(heartbeat.created_at)} · ` : ''}Status is recorded by Hermes, not a live presence guarantee.</p>${runList ? `<ul class="timeline">${runList}</ul>`:''}<details id="worker-output"><summary>Worker output</summary><p class="micro">Last 12 KB from the native worker log. Output can contain private information.</p><p class="micro" id="log-status">Open to load output.</p><pre id="log-output"></pre><button type="button" id="refresh-log">Refresh output</button></details></div>`;
   const parentList = (d.parents || []).map(x=>`<li>${escape(x.title || x.id || x)}</li>`).join('');
   const links = parentList ? `<div class="task-section"><h3>Dependencies</h3><ul>${parentList}</ul></div>` : '';
   const assign = !t.assignee && ['ready','todo'].includes(t.status) ? `<div class="task-section"><h3>Assign a worker</h3><p>Assigning a ready task can start an agent through your Hermes dispatcher.</p><form id="assign-form"><label>Profile <select name="profile">${roster.map(([id,,name])=>`<option value="${id}">${name}</option>`).join('')}</select></label><button type="submit">Assign</button></form></div>` : '';
   const messages = comments.slice(-8).reverse().map(c=>`<li><p>${escape(c.body || c.text || c.content || '')}</p><span class="micro">${escape(c.author || 'Worker')} · ${relative(c.created_at)}</span></li>`).join('');
   const eventList = events.slice(-6).reverse().map(e=>`<li><span>${escape((e.kind || 'update').replaceAll('_',' '))}</span> <span class="micro">${relative(e.created_at)}</span></li>`).join('');
-  return `<h2 id="task-heading">${escape(t.title)}</h2><p class="micro">${escape(label(t.status))} · ${escape(t.assignee || 'Unassigned')} · ${escape(t.id)}</p><div class="task-section"><h3>Objective</h3><p>${escape(t.body || 'No brief provided.')}</p></div>${t.result ? `<div class="task-section result"><h3>Result</h3><p>${escape(t.result)}</p></div>`:''}${links}${assign}<div class="task-section"><h3>Updates</h3>${messages ? `<ul class="timeline">${messages}</ul>`:'<p>No task updates yet.</p>'}<form id="comment-form"><label for="comment">Add context</label><textarea id="comment" name="comment" maxlength="2400" rows="2" placeholder="Share a decision, question, or update" required></textarea><button type="submit">Post update</button></form></div><div class="task-section"><h3>Recent activity</h3>${eventList ? `<ul class="timeline">${eventList}</ul>`:'<p>No events recorded.</p>'}${runList ? `<h3>Recent runs</h3><ul class="timeline">${runList}</ul>`:''}</div><p id="detail-error" class="error" role="alert" hidden></p>`;
+  return `<h2 id="task-heading">${escape(t.title)}</h2><p class="micro">${escape(label(t.status))} · ${escape(t.assignee || 'Unassigned')} · ${escape(t.id)}</p><div class="task-section"><h3>Objective</h3><p>${escape(t.body || 'No brief provided.')}</p></div>${summary ? `<div class="task-section result"><h3>Latest handoff</h3><p>${escape(summary)}</p></div>`:''}${links}${runPanel}${assign}<div class="task-section"><h3>Updates</h3>${messages ? `<ul class="timeline">${messages}</ul>`:'<p>No task updates yet.</p>'}<form id="comment-form"><label for="comment">Add context</label><textarea id="comment" name="comment" maxlength="2400" rows="2" placeholder="Share a decision, question, or update" required></textarea><button type="submit">Post update</button></form></div><div class="task-section"><h3>Recent activity</h3>${eventList ? `<ul class="timeline">${eventList}</ul>`:'<p>No events recorded.</p>'}</div><p id="detail-error" class="error" role="alert" hidden></p>`;
 }
 async function openTask(id) {
   state.selected = id; const board=state.board; const dialog=$('#detail');
@@ -65,9 +71,30 @@ async function openTask(id) {
   try { const d=await api(`/api/boards/${encodeURIComponent(board)}/tasks/${encodeURIComponent(id)}`); if(state.selected!==id || state.board!==board || !dialog.open) return; $('#task-detail').innerHTML=detailHTML(d); }
   catch(e){ $('#task-detail').innerHTML=`<h2 id="task-heading">Task unavailable</h2><p class="error">${escape(e.message)}</p>`; }
 }
+async function loadLog() {
+  const id = state.selected, board = state.board, pane = $('#worker-output');
+  if (!id || !pane?.open || state.logLoading) return;
+  state.logLoading = true;
+  const status = $('#log-status'), output = $('#log-output');
+  status.textContent = 'Loading worker output…';
+  try {
+    const result = await api(`/api/boards/${encodeURIComponent(board)}/tasks/${encodeURIComponent(id)}/log`);
+    if (state.selected !== id || state.board !== board || pane !== $('#worker-output')) return;
+    output.textContent = result.output;
+    status.textContent = `Checked ${new Date(result.syncedAt).toLocaleTimeString()} · refreshes every 15 seconds while open`;
+  } catch (error) {
+    if (pane === $('#worker-output')) status.textContent = `Could not load worker output: ${error.message}`;
+  } finally { state.logLoading = false; }
+}
+document.addEventListener('toggle', event => { if (event.target.id === 'worker-output' && event.target.open) loadLog(); }, true);
 document.addEventListener('click', event=>{
   const task=event.target.closest('[data-task]'); if(task) openTask(task.dataset.task);
   const close=event.target.closest('.close'); if(close) close.closest('dialog').close();
+  if(event.target.id === 'refresh-log') loadLog();
+  if(event.target.id === 'refresh-task' && state.selected) {
+    if ($('#comment')?.value.trim() && !confirm('Refresh details and discard your unsent update?')) return;
+    openTask(state.selected);
+  }
 });
 $('#detail').addEventListener('close',()=>{state.selected=null;});
 $('#boards').addEventListener('change',e=>{state.board=e.target.value; state.revision++; state.snapshot=null; if($('#detail').open) $('#detail').close(); load();});
@@ -77,4 +104,5 @@ $('#create-form').addEventListener('submit',async e=>{e.preventDefault(); const 
 $('#task-detail').addEventListener('submit',async e=>{e.preventDefault(); const form=e.target, id=state.selected, board=state.board; const b=$('button[type=submit]',form), err=$('#detail-error'); b.disabled=true; err.hidden=true; try{if(form.id==='comment-form'){await api(`/api/boards/${encodeURIComponent(board)}/tasks/${encodeURIComponent(id)}/comment`,{method:'POST',body:JSON.stringify({text:new FormData(form).get('comment')})});}else if(form.id==='assign-form'){if(!confirm('Assign this task? Hermes may dispatch a worker immediately if it is ready.')) return; await api(`/api/boards/${encodeURIComponent(board)}/tasks/${encodeURIComponent(id)}/assign`,{method:'POST',body:JSON.stringify({profile:new FormData(form).get('profile')})});} await load(); if(state.selected===id) await openTask(id);}catch(e){err.hidden=false;err.textContent=e.message;}finally{b.disabled=false;}});
 loadBoards().catch(e=>{notice(`Could not connect to Hermes: ${e.message}`);sync('Hermes unavailable',true);});
 state.timer=setInterval(()=>{if(!document.hidden) load();},30000);
+state.logTimer=setInterval(()=>{if(!document.hidden && $('#detail').open && $('#worker-output')?.open) loadLog();},15000);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden) load();});

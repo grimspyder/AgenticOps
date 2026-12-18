@@ -10,5 +10,5 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '20'
-      - run: node --test mission-control/model.test.mjs
+      - run: node --test mission-control/*.test.mjs
       - run: node --check mission-control/server.mjs && node --check mission-control/public/app.mjs
