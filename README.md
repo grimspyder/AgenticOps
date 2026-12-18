@@ -24,6 +24,12 @@ hermes kanban boards set-default-workdir agenticops 'C:/GitHub Repos/AgenticOps'
 
 Use an absolute path to the root of an existing Git checkout. Hermes creates a separate checkout and branch when the worker runs; it does not merge the changes. Use scratch when you only need a written result. Choose **Wait for** in the task form to prevent a task from dispatching until another task on the same board finishes.
 
+### Review work
+
+Open a task to see the review controls available for its current state. On a ready, unassigned task, **Queue human review** records verification evidence and moves it into review without starting a worker. On eligible ready work assigned to an implementer, **Send to Validator** hands it off to the installed Validator profile; Hermes can dispatch that review immediately.
+
+For a task waiting in review, **Approve & deliver** requires a decision note and retains the previous handoff. **Request changes** records the reason and restores the original implementer when Hermes has that provenance. If an assigned review has no known implementer, the app does not offer to return it automatically. The app never force-closes an active worker’s claim.
+
 ## Estimates
 
 The finish range is an illustrative throughput heuristic, not a promise or statistical confidence interval. It requires at least five completed tasks over at least two weeks, with one completed in the past week. It assumes comparable task sizes, constant scope and pace; blocked work suppresses the estimate. Review items count as remaining, not delivered. No historical data means no estimate.
@@ -36,7 +42,7 @@ node --test mission-control/*.test.mjs
 
 ## Current limitations
 
-Early preview: no authentication, external access, imported OpenClaw data, native project editing, or full review management yet. Existing historical data is not migrated or deleted. The older OpenClaw implementation is available in git history.
+Early preview: no authentication, external access, imported OpenClaw data, or native project editing yet. Existing historical data is not migrated or deleted. The older OpenClaw implementation is available in git history.
 
 The previously tracked SQLite database is removed from the current tree but remains accessible in public git history. Treat its contents as exposed; coordinate a separate history cleanup if appropriate.
 

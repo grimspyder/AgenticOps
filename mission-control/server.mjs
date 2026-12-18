@@ -4,6 +4,7 @@ import { promisify } from 'node:util';
 import { readFile, realpath } from 'node:fs/promises';
 import { summarize } from './public/model.mjs';
 import { taskOptions } from './task-options.mjs';
+import { command as reviewCommand } from './public/review.mjs';
 
 async function isGitRoot(path) {
   try {
@@ -20,17 +21,21 @@ if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error('Invali
 const host = `127.0.0.1:${port}`;
 const origin = `http://${host}`;
 const profiles = ['default', 'codewright', 'scout', 'validator'];
-const assets = { '/': ['index.html', 'text/html'], '/app.mjs': ['app.mjs', 'text/javascript'], '/model.mjs': ['model.mjs', 'text/javascript'], '/inspector.mjs': ['inspector.mjs', 'text/javascript'], '/style.css': ['style.css', 'text/css'], '/inspector.css': ['inspector.css', 'text/css'] };
+const assets = { '/': ['index.html', 'text/html'], '/app.mjs': ['app.mjs', 'text/javascript'], '/model.mjs': ['model.mjs', 'text/javascript'], '/inspector.mjs': ['inspector.mjs', 'text/javascript'], '/review.mjs': ['review.mjs', 'text/javascript'], '/style.css': ['style.css', 'text/css'], '/inspector.css': ['inspector.css', 'text/css'] };
 const slug = /^[a-z0-9][a-z0-9-]{0,63}$/;
 const taskId = /^t_[a-f0-9]{8,64}$/;
 const pending = new Map();
+const reviewWrites = new Set();
+const cliEnv = {...process.env, PYTHONUTF8:'1', PYTHONIOENCODING:'utf-8'};
+delete cliEnv.HERMES_KANBAN_TASK;
+delete cliEnv.HERMES_KANBAN_RUN_ID;
 let inFlight = 0;
 async function cli(args, json = true) {
   if (inFlight >= 8) throw Object.assign(new Error('Hermes is busy. Try again shortly.'), { status: 503 });
   inFlight++;
   try {
     const { stdout } = await run(executable, ['-p', 'default', 'kanban', ...args], { windowsHide: true, timeout: 25000, maxBuffer: 12 * 1024 * 1024,
-      env: { ...process.env, PYTHONUTF8: '1', PYTHONIOENCODING: 'utf-8' } });
+      env: cliEnv });
     return json ? JSON.parse(stdout) : stdout.trim();
   } catch (err) {
     const message = err.code === 'ENOENT' ? 'Hermes CLI not found. Set AGENTICOPS_HERMES to the Hermes executable.' :
@@ -92,7 +97,7 @@ const server = createServer(async (req, res) => {
     if (req.method === 'POST') {
       requireValue(req.headers['x-agenticops'] === 'local' && (!req.headers.origin || req.headers.origin === origin) && req.headers['sec-fetch-site'] !== 'cross-site', 'Cross-origin writes are not allowed.', 403);
     }
-    const match = path.match(/^\/api\/boards\/([^/]+)(?:\/tasks(?:\/([^/]+)(?:\/(comment|assign|log))?)?)?$/);
+    const match = path.match(/^\/api\/boards\/([^/]+)(?:\/tasks(?:\/([^/]+)(?:\/(comment|assign|log|review))?)?)?$/);
     if (!match) return send(404, {error:'Not found.'});
     const [, board, id, action] = match;
     requireValue(slug.test(board) && (!id || taskId.test(id)), 'Invalid board or task identifier.');
@@ -129,6 +134,23 @@ const server = createServer(async (req, res) => {
       }
       const result = await cli([...prefix, 'create', '--json', ...options, `--body=${notes}`, `--idempotency-key=agenticops-${key}`, '--', title]);
       return send(201, result);
+    }
+    if (req.method === 'POST' && id && action === 'review') {
+      const data = await body(req);
+      const key = `${board}:${id}`;
+      requireValue(!reviewWrites.has(key), 'A review action is already in progress.', 409);
+      reviewWrites.add(key);
+      try {
+        if (data.action === 'validator') {
+          const known = await cli([...prefix,'assignees','--json']);
+          requireValue(known.some(x => x.name === 'validator' && x.on_disk), 'Validator is not installed.', 409);
+        }
+        const current = await cli([...prefix,'show',id,'--json']);
+        const args = reviewCommand(current, data.action, data.note, data.revision);
+        await cli([...prefix,...args], false);
+        const updated = await cli([...prefix,'show',id,'--json']);
+        return send(200, updated);
+      } finally { reviewWrites.delete(key); }
     }
     if (req.method === 'POST' && id && ['comment','assign'].includes(action)) {
       const data = await body(req);
