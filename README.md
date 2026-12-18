@@ -2,9 +2,16 @@
 
 An early Hermes-native project operations cockpit. Hermes Kanban is the source of truth for boards, tasks, dependencies and worker history. This first slice shows project scope, work by stage, task details and notes, and a cautious completion forecast. Operators can create unassigned tasks, add updates, and assign ready or dependent work to installed Hermes profiles.
 
-## Run locally
+## Run the local preview
 
-Install Node.js 18+ and [Hermes Agent](https://hermes-agent.nousresearch.com/docs); make sure `hermes` is on PATH. From this repository:
+Install Node.js 18+, Git, and [Hermes Agent](https://hermes-agent.nousresearch.com/docs); make sure `hermes` is on PATH. If you don't already have the preview checkout:
+
+```bash
+git clone --branch hermes-mission-control https://github.com/grimspyder/AgenticOps.git
+cd AgenticOps
+```
+
+From the repository root (no `npm install` required):
 
 ```bash
 node mission-control/server.mjs
@@ -13,6 +20,12 @@ node mission-control/server.mjs
 Open http://127.0.0.1:3033. Use `PORT` to change the port or `AGENTICOPS_HERMES` to select the Hermes executable. The server is restricted to loopback, has no remote authentication, and must not be exposed via a proxy or public network. Assignment can trigger actual agent work. New tasks are unassigned by default.
 
 The app reads the default Hermes profile's Kanban boards. The roster shows board task assignments, **not verified live agent presence**. It refreshes every 30 seconds while visible. Task details show recorded run history, heartbeat, latest handoff, and an on-demand worker log refreshed every 15 seconds while open. Logs can contain private information. The native Hermes dispatcher controls execution and must be configured separately.
+
+### First task
+
+1. Select an existing board, or create one with `hermes kanban boards create agenticops --name AgenticOps` and reload the page.
+2. Click **New task**. Choose scratch for work that only needs a written result, or configure a Git worktree as shown below. Leave the task unassigned if you only want to plan it.
+3. Open the task to assign a worker, inspect evidence, or make a review decision. Check `hermes profile list` for installed profiles. The preview roster uses `default`, `codewright`, `scout`, and `validator`.
 
 ### Workspaces and dependencies
 
