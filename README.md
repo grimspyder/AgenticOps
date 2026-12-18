@@ -12,7 +12,17 @@ node mission-control/server.mjs
 
 Open http://127.0.0.1:3033. Use `PORT` to change the port or `AGENTICOPS_HERMES` to select the Hermes executable. The server is restricted to loopback, has no remote authentication, and must not be exposed via a proxy or public network. Assignment can trigger actual agent work. New tasks are unassigned by default.
 
-The app reads the default Hermes profile's Kanban boards. The roster shows board task assignments, **not verified live agent presence**. It refreshes every 30 seconds while visible. Task details show recorded run history, heartbeat, latest handoff, and an on-demand worker log refreshed every 15 seconds while open. Logs can contain private information. The native Hermes dispatcher controls execution and must be configured separately. Tasks created here use temporary scratch workspaces whose contents may be deleted when the task completes. Use a project or worktree through Hermes for persistent coding work.
+The app reads the default Hermes profile's Kanban boards. The roster shows board task assignments, **not verified live agent presence**. It refreshes every 30 seconds while visible. Task details show recorded run history, heartbeat, latest handoff, and an on-demand worker log refreshed every 15 seconds while open. Logs can contain private information. The native Hermes dispatcher controls execution and must be configured separately.
+
+### Workspaces and dependencies
+
+New tasks can use a temporary scratch workspace or a persistent Git worktree. For worktrees, configure the board once (Git must be on PATH):
+
+```bash
+hermes kanban boards set-default-workdir agenticops 'C:/GitHub Repos/AgenticOps'
+```
+
+Use an absolute path to the root of an existing Git checkout. Hermes creates a separate checkout and branch when the worker runs; it does not merge the changes. Use scratch when you only need a written result. Choose **Wait for** in the task form to prevent a task from dispatching until another task on the same board finishes.
 
 ## Estimates
 
@@ -26,7 +36,7 @@ node --test mission-control/*.test.mjs
 
 ## Current limitations
 
-Early preview: no authentication, external access, imported OpenClaw data, native project editing, full review management, or project/worktree selection for new tasks yet. Existing historical data is not migrated or deleted. The older OpenClaw implementation is available in git history.
+Early preview: no authentication, external access, imported OpenClaw data, native project editing, or full review management yet. Existing historical data is not migrated or deleted. The older OpenClaw implementation is available in git history.
 
 The previously tracked SQLite database is removed from the current tree but remains accessible in public git history. Treat its contents as exposed; coordinate a separate history cleanup if appropriate.
 

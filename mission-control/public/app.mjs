@@ -21,6 +21,7 @@ function notice(text) { $('#notice').hidden = !text; $('#notice').textContent = 
 function optionHTML() { return state.boards.map(b => `<option value="${escape(b.slug)}" ${b.slug === state.board ? 'selected' : ''}>${escape(b.name || b.slug)}</option>`).join(''); }
 function render(snapshot) {
   state.snapshot = snapshot; state.tasks = snapshot.tasks;
+  $('#new-task').disabled = false;
   const {groups,counts,total,remaining,percent,forecast} = summarize(state.tasks);
   document.title = `${snapshot.board.name} — AgenticOps`;
   $('#mission').textContent = snapshot.board.name;
@@ -39,7 +40,7 @@ async function loadBoards() {
   state.boards = await api('/api/boards');
   if (!state.boards.length) { $('#boards').innerHTML = '<option>No boards available</option>'; $('#direction').textContent = 'Create a Hermes Kanban board to get started.'; sync('No boards found'); return; }
   if (!state.boards.some(b => b.slug === state.board)) state.board = state.boards.find(b=>b.slug==='agenticops')?.slug || state.boards[0].slug;
-  $('#boards').innerHTML = optionHTML(); $('#boards').disabled = false; $('#new-task').disabled = false;
+  $('#boards').innerHTML = optionHTML(); $('#boards').disabled = false;
   await load();
 }
 async function load() {
@@ -57,12 +58,16 @@ function detailHTML(d) {
   const heartbeat = [...events].reverse().find(e=>e.kind === 'heartbeat');
   const runList = orderedRuns.slice(0,4).map(r=>`<li><p>${escape(runStatus(r))} · ${escape(r.profile || 'Unknown worker')}</p><span class="micro">${r.started_at ? `Started ${relative(r.started_at)}` : 'Start time unavailable'}${r.ended_at ? ` · ended ${relative(r.ended_at)}` : ''}</span>${r.error ? `<p class="error">${escape(r.error)}</p>`:''}</li>`).join('');
   const runPanel = `<div class="task-section"><div class="inspector-bar"><h3>Worker run</h3><button type="button" id="refresh-task">Refresh details</button></div><p><strong>${escape(runStatus(run))}</strong>${run?.profile ? ` · ${escape(run.profile)}` : ''}</p><p class="micro">${heartbeat ? `Last recorded heartbeat ${relative(heartbeat.created_at)} · ` : ''}Status is recorded by Hermes, not a live presence guarantee.</p>${runList ? `<ul class="timeline">${runList}</ul>`:''}<details id="worker-output"><summary>Worker output</summary><p class="micro">Last 12 KB from the native worker log. Output can contain private information.</p><p class="micro" id="log-status">Open to load output.</p><pre id="log-output"></pre><button type="button" id="refresh-log">Refresh output</button></details></div>`;
-  const parentList = (d.parents || []).map(x=>`<li>${escape(x.title || x.id || x)}</li>`).join('');
+  const parentList = (d.parents || []).map(x => {
+    const known = state.tasks.find(t => t.id === (x.id || x));
+    return `<li>${escape(known?.title || x.title || x.id || x)}${known ? ` · ${escape(label(known.status))}` : ''}</li>`;
+  }).join('');
+  const workspace = t.workspace_kind === 'worktree' ? `Git worktree${t.branch_name ? ` · ${t.branch_name}` : ''}` : t.workspace_kind === 'scratch' ? 'Temporary scratch workspace' : t.workspace_kind || 'Workspace not recorded';
   const links = parentList ? `<div class="task-section"><h3>Dependencies</h3><ul>${parentList}</ul></div>` : '';
   const assign = !t.assignee && ['ready','todo'].includes(t.status) ? `<div class="task-section"><h3>Assign a worker</h3><p>Assigning a ready task can start an agent through your Hermes dispatcher.</p><form id="assign-form"><label>Profile <select name="profile">${roster.map(([id,,name])=>`<option value="${id}">${name}</option>`).join('')}</select></label><button type="submit">Assign</button></form></div>` : '';
   const messages = comments.slice(-8).reverse().map(c=>`<li><p>${escape(c.body || c.text || c.content || '')}</p><span class="micro">${escape(c.author || 'Worker')} · ${relative(c.created_at)}</span></li>`).join('');
   const eventList = events.slice(-6).reverse().map(e=>`<li><span>${escape((e.kind || 'update').replaceAll('_',' '))}</span> <span class="micro">${relative(e.created_at)}</span></li>`).join('');
-  return `<h2 id="task-heading">${escape(t.title)}</h2><p class="micro">${escape(label(t.status))} · ${escape(t.assignee || 'Unassigned')} · ${escape(t.id)}</p><div class="task-section"><h3>Objective</h3><p>${escape(t.body || 'No brief provided.')}</p></div>${summary ? `<div class="task-section result"><h3>Latest handoff</h3><p>${escape(summary)}</p></div>`:''}${links}${runPanel}${assign}<div class="task-section"><h3>Updates</h3>${messages ? `<ul class="timeline">${messages}</ul>`:'<p>No task updates yet.</p>'}<form id="comment-form"><label for="comment">Add context</label><textarea id="comment" name="comment" maxlength="2400" rows="2" placeholder="Share a decision, question, or update" required></textarea><button type="submit">Post update</button></form></div><div class="task-section"><h3>Recent activity</h3>${eventList ? `<ul class="timeline">${eventList}</ul>`:'<p>No events recorded.</p>'}</div><p id="detail-error" class="error" role="alert" hidden></p>`;
+  return `<h2 id="task-heading">${escape(t.title)}</h2><p class="micro">${escape(label(t.status))} · ${escape(t.assignee || 'Unassigned')} · ${escape(t.id)}</p><div class="task-section"><h3>Objective</h3><p>${escape(t.body || 'No brief provided.')}</p><p class="micro">${escape(workspace)}</p></div>${summary ? `<div class="task-section result"><h3>Latest handoff</h3><p>${escape(summary)}</p></div>`:''}${links}${runPanel}${assign}<div class="task-section"><h3>Updates</h3>${messages ? `<ul class="timeline">${messages}</ul>`:'<p>No task updates yet.</p>'}<form id="comment-form"><label for="comment">Add context</label><textarea id="comment" name="comment" maxlength="2400" rows="2" placeholder="Share a decision, question, or update" required></textarea><button type="submit">Post update</button></form></div><div class="task-section"><h3>Recent activity</h3>${eventList ? `<ul class="timeline">${eventList}</ul>`:'<p>No events recorded.</p>'}</div><p id="detail-error" class="error" role="alert" hidden></p>`;
 }
 async function openTask(id) {
   state.selected = id; const board=state.board; const dialog=$('#detail');
@@ -97,10 +102,41 @@ document.addEventListener('click', event=>{
   }
 });
 $('#detail').addEventListener('close',()=>{state.selected=null;});
-$('#boards').addEventListener('change',e=>{state.board=e.target.value; state.revision++; state.snapshot=null; if($('#detail').open) $('#detail').close(); load();});
+$('#boards').addEventListener('change',e=>{
+  state.board=e.target.value; state.revision++; state.snapshot=null; state.tasks=[];
+  $('#new-task').disabled=true; $('#lanes').replaceChildren(); $('#focus').textContent='Loading board…';
+  if($('#detail').open) $('#detail').close(); load();
+});
 $('#refresh').addEventListener('click',load);
-$('#new-task').addEventListener('click',()=>{$('#create-error').hidden=true; $('#create').showModal();});
-$('#create-form').addEventListener('submit',async e=>{e.preventDefault(); const button=$('button[type=submit]',e.currentTarget); const data=new FormData(e.currentTarget); button.disabled=true; try{await api(`/api/boards/${encodeURIComponent(state.board)}/tasks`,{method:'POST',body:JSON.stringify({title:data.get('title'),notes:data.get('notes'),key:state.key})}); state.key=crypto.randomUUID(); $('#create-form').reset(); $('#create').close(); await load();}catch(err){$('#create-error').textContent=err.message;$('#create-error').hidden=false;}finally{button.disabled=false;}});
+const workspaceField = $('#create-form select[name=workspace]');
+function updateWorkspaceHint() {
+  const repo = state.snapshot?.board?.default_workdir;
+  $('#workspace-hint').textContent = workspaceField.value === 'worktree'
+    ? `Hermes gives the worker a separate branch and checkout for ${repo}. Changes are not merged automatically.`
+    : `Scratch files may be deleted when the task completes.${repo ? '' : ' Configure a Git repository on this board to enable worktrees.'}`;
+}
+workspaceField.addEventListener('change', updateWorkspaceHint);
+$('#new-task').addEventListener('click',()=>{
+  if (!state.snapshot || state.snapshot.board.slug !== state.board) return;
+  const repo = state.snapshot.board.default_workdir;
+  workspaceField.options[1].disabled = !repo;
+  if (!repo) workspaceField.value = 'scratch';
+  $('#create-form select[name=parent]').innerHTML = '<option value="">No dependency</option>' + state.tasks.filter(t=>!['done','archived'].includes(t.status)).map(t=>`<option value="${escape(t.id)}">${escape(t.title)} · ${escape(label(t.status))}</option>`).join('');
+  updateWorkspaceHint(); $('#create-error').hidden=true; $('#create').showModal();
+});
+$('#create-form').addEventListener('submit', async e => {
+  e.preventDefault();
+  const form = e.currentTarget, button = $('button[type=submit]', form), data = new FormData(form), board = state.board;
+  button.disabled = true;
+  try {
+    const payload = {title:data.get('title'), notes:data.get('notes'), workspace:data.get('workspace'), parent:data.get('parent'), key:state.key};
+    const task = await api(`/api/boards/${encodeURIComponent(board)}/tasks`, {method:'POST',body:JSON.stringify(payload)});
+    state.key = crypto.randomUUID(); form.reset(); $('#create').close();
+    await load();
+    if (state.board === board) await openTask(task.id);
+  } catch(err) { $('#create-error').textContent=err.message; $('#create-error').hidden=false; }
+  finally { button.disabled=false; }
+});
 $('#task-detail').addEventListener('submit',async e=>{e.preventDefault(); const form=e.target, id=state.selected, board=state.board; const b=$('button[type=submit]',form), err=$('#detail-error'); b.disabled=true; err.hidden=true; try{if(form.id==='comment-form'){await api(`/api/boards/${encodeURIComponent(board)}/tasks/${encodeURIComponent(id)}/comment`,{method:'POST',body:JSON.stringify({text:new FormData(form).get('comment')})});}else if(form.id==='assign-form'){if(!confirm('Assign this task? Hermes may dispatch a worker immediately if it is ready.')) return; await api(`/api/boards/${encodeURIComponent(board)}/tasks/${encodeURIComponent(id)}/assign`,{method:'POST',body:JSON.stringify({profile:new FormData(form).get('profile')})});} await load(); if(state.selected===id) await openTask(id);}catch(e){err.hidden=false;err.textContent=e.message;}finally{b.disabled=false;}});
 loadBoards().catch(e=>{notice(`Could not connect to Hermes: ${e.message}`);sync('Hermes unavailable',true);});
 state.timer=setInterval(()=>{if(!document.hidden) load();},30000);

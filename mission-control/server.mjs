@@ -1,8 +1,17 @@
 import { createServer } from 'node:http';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { readFile } from 'node:fs/promises';
+import { readFile, realpath } from 'node:fs/promises';
 import { summarize } from './public/model.mjs';
+import { taskOptions } from './task-options.mjs';
+
+async function isGitRoot(path) {
+  try {
+    const {stdout} = await run('git', ['-C', path, 'rev-parse', '--show-toplevel'], {windowsHide:true, timeout:5000});
+    const [configured, root] = await Promise.all([realpath(path), realpath(stdout.trim())]);
+    return configured === root;
+  } catch { return false; }
+}
 
 const run = promisify(execFile);
 const executable = process.env.AGENTICOPS_HERMES || (process.platform === 'win32' ? 'hermes.exe' : 'hermes');
@@ -30,7 +39,7 @@ async function cli(args, json = true) {
     throw Object.assign(new Error(message), { status: 502 });
   } finally { inFlight--; }
 }
-const boardList = async () => (await cli(['boards','list','--json'])).map(({slug, name, description, total}) => ({slug,name,description,total}));
+const boardList = async () => (await cli(['boards','list','--json'])).map(({slug, name, description, total, default_workdir}) => ({slug,name,description,total,default_workdir}));
 function requireValue(ok, message, status = 400) { if (!ok) throw Object.assign(new Error(message), {status}); }
 function coalesce(key, load) {
   if (pending.has(key)) return pending.get(key);
@@ -111,7 +120,14 @@ const server = createServer(async (req, res) => {
       const notes = text(data.notes, 6000, 'brief', true);
       const key = text(data.key, 64, 'request ID');
       requireValue(/^[a-f0-9-]{36}$/.test(key), 'Invalid request ID.');
-      const result = await cli([...prefix, 'create', '--json', `--body=${notes}`, `--idempotency-key=agenticops-${key}`, '--', title]);
+      const currentBoard = (await boards(true)).find(b => b.slug === board);
+      requireValue(currentBoard, 'Board not found.', 404);
+      const options = await taskOptions(data, currentBoard, isGitRoot);
+      if (data.parent) {
+        const tasks = await cli([...prefix, 'list', '--json']);
+        requireValue(tasks.some(t => t.id === data.parent && t.status !== 'archived'), 'Dependency is not available on this board.', 409);
+      }
+      const result = await cli([...prefix, 'create', '--json', ...options, `--body=${notes}`, `--idempotency-key=agenticops-${key}`, '--', title]);
       return send(201, result);
     }
     if (req.method === 'POST' && id && ['comment','assign'].includes(action)) {
