@@ -112,7 +112,7 @@ const workspaceField = $('#create-form select[name=workspace]');
 function updateWorkspaceHint() {
   const repo = state.snapshot?.board?.default_workdir;
   $('#workspace-hint').textContent = workspaceField.value === 'worktree'
-    ? `Hermes gives the worker a separate branch and checkout for ${repo}. Changes are not merged automatically.`
+    ? `Hermes creates a separate branch and checkout for ${repo}. Commit changes you want to keep; Hermes may clean up the checkout after completion. Nothing is merged automatically.`
     : `Scratch files may be deleted when the task completes.${repo ? '' : ' Configure a Git repository on this board to enable worktrees.'}`;
 }
 workspaceField.addEventListener('change', updateWorkspaceHint);

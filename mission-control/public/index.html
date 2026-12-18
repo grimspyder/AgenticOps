@@ -41,7 +41,7 @@
     <form id="create-form">
       <label>Task title<input name="title" maxlength="140" required></label>
       <label>Brief <span class="muted">(optional)</span><textarea name="notes" rows="4" maxlength="6000" placeholder="What should be delivered, and how will it be verified?"></textarea></label>
-      <label>Workspace<select name="workspace" aria-describedby="workspace-hint"><option value="scratch">Scratch · temporary</option><option value="worktree">Git worktree · persistent</option></select></label>
+      <label>Workspace<select name="workspace" aria-describedby="workspace-hint"><option value="scratch">Scratch · temporary</option><option value="worktree">Git worktree · isolated branch</option></select></label>
       <p class="muted" id="workspace-hint"></p>
       <label>Wait for <span class="muted">(optional)</span><select name="parent"><option value="">No dependency</option></select></label>
       <p id="create-error" class="error" role="alert" hidden></p><button class="primary" type="submit">Create task</button>

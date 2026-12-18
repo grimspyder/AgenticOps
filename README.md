@@ -16,7 +16,7 @@ The app reads the default Hermes profile's Kanban boards. The roster shows board
 
 ### Workspaces and dependencies
 
-New tasks can use a temporary scratch workspace or a persistent Git worktree. For worktrees, configure the board once (Git must be on PATH):
+New tasks can use a temporary scratch workspace or an isolated Git worktree. For worktrees, configure the board once (Git must be on PATH):
 
 ```bash
 hermes kanban boards set-default-workdir agenticops 'C:/GitHub Repos/AgenticOps'
