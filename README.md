@@ -43,6 +43,14 @@ Open a task to see the review controls available for its current state. On a rea
 
 For a task waiting in review, **Approve & deliver** requires a decision note and retains the previous handoff. **Request changes** records the reason and restores the original implementer when Hermes has that provenance. If an assigned review has no known implementer, the app does not offer to return it automatically. The app never force-closes an active worker’s claim.
 
+## Find and manage work
+
+- Use **Project settings** to rename a project, edit its displayed goal, connect a GitHub repo or a checkout already on this PC, or archive the project. An edited goal is local to AgenticOps; the board name and workspace are saved in Hermes. Archiving keeps the Hermes board recoverable and does not delete repositories.
+- Use **Check GitHub access** to see whether this PC can read a repo before importing it. If a private repo fails, verify the URL and sign in with Git’s local credential helper. The app does not handle passwords or GitHub tokens.
+- Search tasks or filter by status without changing the project totals. On phones, the board stacks the columns vertically.
+- Open a task for its next action, reason for a block, prerequisites, result, and available controls. For eligible tasks, you can edit the brief, change or clear the worker, block, resume, or archive. Active runs cannot be force-stopped or reassigned from this dashboard. Hermes can move repeatedly blocked tasks to triage for coordinator attention.
+- Task notes are saved to the card but are not live commands. A GitHub pull request link appears when the result includes one. Approving board work does not merge or deploy the code.
+
 ## Estimates
 
 **Estimated finish** is a slower-to-faster throughput scenario for the remaining tasks, not a deadline or statistical confidence interval. It requires at least five deliveries across two of four rolling weeks, including one in the past seven days. It assumes similar task sizes, pace, and no further scope additions. The estimate pauses for blocked work, stalled delivery, or when recent additions match or exceed deliveries on a board with at least two weeks of task history. It cannot predict a finish before scheduled work becomes eligible.

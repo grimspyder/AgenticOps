@@ -4,7 +4,10 @@ import { promisify } from 'node:util';
 import { readFile, realpath, mkdir, mkdtemp, rm } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { createProject } from './projects.mjs';
+import { createProject, githubRepo, localCheckout } from './projects.mjs';
+import { manageTask } from './manage-task.mjs';
+import { goalSettings } from './settings.mjs';
+import { isAbsolute } from 'node:path';
 import { summarize } from './public/model.mjs';
 import { taskOptions } from './task-options.mjs';
 import { command as reviewCommand } from './public/review.mjs';
@@ -24,7 +27,7 @@ if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error('Invali
 const host = `127.0.0.1:${port}`;
 const origin = `http://${host}`;
 const profiles = ['default', 'codewright', 'scout', 'validator'];
-const assets = { '/': ['index.html', 'text/html'], '/app.mjs': ['app.mjs', 'text/javascript'], '/model.mjs': ['model.mjs', 'text/javascript'], '/inspector.mjs': ['inspector.mjs', 'text/javascript'], '/review.mjs': ['review.mjs', 'text/javascript'], '/style.css': ['style.css', 'text/css'], '/inspector.css': ['inspector.css', 'text/css'], '/forecast.css': ['forecast.css', 'text/css'] };
+const assets = { '/': ['index.html', 'text/html'], '/app.mjs': ['app.mjs', 'text/javascript'], '/model.mjs': ['model.mjs', 'text/javascript'], '/inspector.mjs': ['inspector.mjs', 'text/javascript'], '/review.mjs': ['review.mjs', 'text/javascript'], '/style.css': ['style.css', 'text/css'], '/inspector.css': ['inspector.css', 'text/css'], '/forecast.css': ['forecast.css', 'text/css'], '/workflow.css': ['workflow.css', 'text/css'], '/workflow.mjs': ['workflow.mjs', 'text/javascript'], '/project-settings.mjs': ['project-settings.mjs', 'text/javascript'], '/task-controls.mjs': ['task-controls.mjs', 'text/javascript'] };
 const slug = /^[a-z0-9][a-z0-9_-]{0,63}$/;
 const taskId = /^t_[a-f0-9]{8,64}$/;
 const pending = new Map();
@@ -47,7 +50,7 @@ async function cli(args, json = true) {
     throw Object.assign(new Error(message), { status: 502 });
   } finally { inFlight--; }
 }
-const boardList = async () => (await cli(['boards','list','--json'])).map(({slug, name, description, total, default_workdir}) => ({slug,name,description,total,default_workdir}));
+const boardList = async () => (await cli(['boards','list','--json'])).map(({slug, name, description, total, default_workdir,created_at}) => ({slug,name,description,total,default_workdir,created_at}));
 function requireValue(ok, message, status = 400) { if (!ok) throw Object.assign(new Error(message), {status}); }
 function coalesce(key, load) {
   if (pending.has(key)) return pending.get(key);
@@ -80,7 +83,31 @@ function text(value, max, label, optional = false) {
   return value.trim();
 }
 const repositoryRoot = resolve(process.env.AGENTICOPS_REPOS_DIR || join(homedir(), '.agenticops', 'repositories'));
+const goals = goalSettings(resolve(process.env.AGENTICOPS_SETTINGS_DIR || join(homedir(), '.agenticops','project-settings')));
+const projectWrites = new Set();
 let creatingProject = false;
+const gitEnv = {...process.env,GIT_TERMINAL_PROMPT:'0',GCM_INTERACTIVE:'never',GIT_ALLOW_PROTOCOL:'https'};
+let checkingRepo = false;
+async function checkRepository(input) {
+  const {url} = githubRepo(input);
+  requireValue(!checkingRepo,'A GitHub check is already running.',409);
+  checkingRepo = true;
+  try { await run('git',['ls-remote','--',url,'HEAD'], {windowsHide:true,timeout:20000,maxBuffer:1024*1024,env:gitEnv}); }
+  catch(err) { requireValue(false,err.code==='ENOENT'?'Install Git on this PC, then restart AgenticOps.':'Git could not read this repository. Check the URL and connection. For private repos, sign in through your local Git credential helper, then retry.',502); }
+  finally {checkingRepo=false;}
+}
+function localPathAllowed(path) {
+  return isAbsolute(path) && (process.platform!=='win32' || /^[a-z]:[/\\]/i.test(path));
+}
+async function verifyCheckout(input) {
+  return localCheckout(input,async path=>{
+    if(!localPathAllowed(path) || !await isGitRoot(path)) return null;
+    const resolved=await realpath(path);
+    return localPathAllowed(resolved) ? resolved : null;
+  });
+}
+async function clearBoardCache(){await pending.get('boards')?.catch(()=>{});boardCache=undefined;}
+
 async function cloneRepository(url, projectSlug) {
   let directory;
   try {
@@ -91,7 +118,7 @@ async function cloneRepository(url, projectSlug) {
   try {
     await run('git',['-c','core.hooksPath=/dev/null','clone','--template=','--no-recurse-submodules','--',url,checkout],{
       windowsHide:true, timeout:120000, maxBuffer:1024*1024,
-      env:{...process.env,GIT_TERMINAL_PROMPT:'0',GCM_INTERACTIVE:'never',GIT_ALLOW_PROTOCOL:'https'},
+      env:gitEnv,
     });
     return checkout;
   } catch (err) {
@@ -120,13 +147,66 @@ const server = createServer(async (req, res) => {
     if (req.method === 'POST') {
       requireValue(req.headers['x-agenticops'] === 'local' && (!req.headers.origin || req.headers.origin === origin) && req.headers['sec-fetch-site'] !== 'cross-site', 'Cross-origin writes are not allowed.', 403);
     }
+    if (req.method === 'POST' && path === '/api/repository-check') {
+      const data = await body(req); await checkRepository(data.repo); return send(200,{ok:true});
+    }
+    const configMatch = path.match(/^\/api\/boards\/([^/]+)\/(settings|profiles)$/);
+    if (configMatch) {
+      const [,board, resource] = configMatch;
+      requireValue(slug.test(board),'Invalid project.');
+      const info = (await boards(resource==='settings')).find(x=>x.slug===board);
+      requireValue(info,'Project not found.',404);
+      const prefix = ['--board',board];
+      if (resource==='profiles' && req.method==='GET') {
+        const records=await cli([...prefix,'assignees','--json']);
+        return send(200,records.filter(x=>x.on_disk).map(({name})=>name));
+      }
+      if (resource==='settings' && req.method==='GET') return send(200,{...info,goal:await goals.read(info)});
+      if (resource==='settings' && req.method==='POST') {
+        const data=await body(req);
+        requireValue(!projectWrites.has(board),'This project is already being updated.',409);
+        projectWrites.add(board);
+        try {
+          let expectedWorkspace;
+          if(data.op==='details') {
+            const name=text(data.name,100,'project name'), goal=text(data.goal,300,'project goal',true);
+            if(name!==info.name) await cli(['boards','rename','--',board,name],false);
+            const renamed=(await boardList()).find(b=>b.slug===board);
+            requireValue(renamed?.name===name,'Hermes did not confirm the project name. Reload settings and try again.',502);
+            if(goal!==await goals.read(renamed)) await goals.save(renamed,goal);
+          } else if (data.op==='workspace' || data.op==='archive') {
+            const checkIdle=async()=>requireValue(!(await cli([...prefix,'list','--json'])).some(t=>t.status==='running'||t.status==='review'||(t.assignee&&['ready','todo','scheduled'].includes(t.status))),'Finish or unassign outstanding agent work before changing the workspace or archiving.',409);
+            await checkIdle();
+            if(data.op==='archive') {
+              requireValue(board!=='default','The Default project cannot be archived.',409);
+              requireValue(data.confirm===info.name,'Type the project name to confirm.');
+              await cli(['boards','rm','--',board],false);
+              await clearBoardCache();
+              requireValue(!(await boardList()).some(b=>b.slug===board),'Hermes did not archive the project. Refresh before retrying.',502);
+              return send(200,{archived:true});
+            }
+            requireValue(['blank','github','local'].includes(data.kind),'Choose a repository source.');
+            const checkout=data.kind==='local' ? await verifyCheckout(data.localPath) : data.kind==='github' ? await cloneRepository(githubRepo(data.repo).url,board) : null;
+            await checkIdle();
+            expectedWorkspace=checkout;
+            // The installed CLI passes an omitted argument as None (leave unchanged); empty clears it.
+            await cli(['boards','set-default-workdir','--',board,checkout ?? ''],false);
+          } else requireValue(false,'Choose a project action.');
+          await clearBoardCache();
+          const updated=(await boards(true)).find(b=>b.slug===board);
+          requireValue(updated,'Project not found after update.',404);
+          requireValue(data.op!=='workspace'||(updated.default_workdir||null)===expectedWorkspace,'Hermes did not confirm the repository change. Reload settings and try again.',502);
+          return send(200,{...updated,goal:await goals.read(updated)});
+        } finally {projectWrites.delete(board);}
+      }
+    }
     if (req.method === 'POST' && path === '/api/boards') {
       const data = await body(req);
       requireValue(!creatingProject,'A project is already being added. Wait for it to finish.',409);
       creatingProject = true;
       try {
         const board = await createProject(data,{
-          list:boardList, clone:cloneRepository,
+          list:boardList, clone:cloneRepository, validateLocal:verifyCheckout,
           create:({name,slug,description},checkout) => cli(['boards','create',`--name=${name}`,
             `--description=${description}`,...(checkout ? [`--default-workdir=${checkout}`] : []),'--',slug],false),
         });
@@ -135,7 +215,7 @@ const server = createServer(async (req, res) => {
         return send(201,board);
       } finally { creatingProject = false; }
     }
-    const match = path.match(/^\/api\/boards\/([^/]+)(?:\/tasks(?:\/([^/]+)(?:\/(comment|assign|log|review))?)?)?$/);
+    const match = path.match(/^\/api\/boards\/([^/]+)(?:\/tasks(?:\/([^/]+)(?:\/(comment|assign|log|review|manage))?)?)?$/);
     if (!match) return send(404, {error:'Not found.'});
     const [, board, id, action] = match;
     requireValue(slug.test(board) && (!id || taskId.test(id)), 'Invalid board or task identifier.');
@@ -146,7 +226,7 @@ const server = createServer(async (req, res) => {
       const data = await coalesce(`snapshot:${board}`, async () => {
         const tasks = await cli([...prefix, 'list', '--json']);
         const { counts, total, remaining, percent, forecast } = summarize(tasks);
-        return { board:info, tasks, counts, total, remaining, percent, forecast, syncedAt:Date.now() };
+        return { board:{...info,goal:await goals.read(info)}, tasks, counts, total, remaining, percent, forecast, syncedAt:Date.now() };
       });
       return send(200, data);
     }
@@ -172,6 +252,21 @@ const server = createServer(async (req, res) => {
       }
       const result = await cli([...prefix, 'create', '--json', ...options, `--body=${notes}`, `--idempotency-key=agenticops-${key}`, '--', title]);
       return send(201, result);
+    }
+    if (req.method === 'POST' && id && action === 'manage') {
+      const data = await body(req), key = `${board}:${id}`;
+      requireValue(!reviewWrites.has(key),'Another action is already in progress for this task.',409);
+      reviewWrites.add(key);
+      try {
+        if(data.op==='assign' && data.profile!=='none') {
+          const known=await cli([...prefix,'assignees','--json']);
+          requireValue(known.some(x=>x.name===data.profile && x.on_disk),'This worker is not installed in Hermes.',409);
+        }
+        const current=await cli([...prefix,'show',id,'--json']);
+        if(data.op==='edit') requireValue(current.task.title===data.previousTitle && (current.task.body||'')===data.previousNotes,'This task was edited since you opened it. Refresh first.',409);
+        await cli([...prefix,...manageTask(current,data)],false);
+        return send(200,await cli([...prefix,'show',id,'--json']));
+      } finally {reviewWrites.delete(key);}
     }
     if (req.method === 'POST' && id && action === 'review') {
       const data = await body(req);

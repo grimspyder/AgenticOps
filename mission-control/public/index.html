@@ -8,6 +8,7 @@
   <link rel="stylesheet" href="/style.css">
   <link rel="stylesheet" href="/inspector.css">
   <link rel="stylesheet" href="/forecast.css">
+  <link rel="stylesheet" href="/workflow.css">
   <script type="module" src="/app.mjs"></script>
 </head>
 <body>
@@ -18,23 +19,25 @@
   </div></header>
   <main class="shell" id="main">
     <div class="system" id="sync" role="status"><span class="dot"></span><span id="sync-text">Reading Hermes Kanban…</span></div>
-    <p class="notice" id="notice" role="alert" hidden></p>
+    <div id="retry-panel" hidden><p class="notice" id="notice" role="alert"></p><button type="button" id="retry-board">Retry connection</button></div>
     <section class="brief" aria-labelledby="mission">
-      <div class="brief-copy"><div class="eyebrow">01 / MISSION BRIEF</div><h1 id="mission">Mission control</h1><p id="direction">Connecting to your native Hermes board.</p><div class="summary" id="summary">Waiting for project data</div></div>
+      <div class="brief-copy"><div class="eyebrow">01 / MISSION BRIEF</div><h1 id="mission">Mission control</h1><p id="direction">Connecting to your native Hermes board.</p><div class="summary" id="summary">Waiting for project data</div><button id="project-settings" type="button" disabled>Project settings</button></div>
       <svg class="orbit" viewBox="0 0 420 330" aria-hidden="true"><defs><pattern id="dots" width="15" height="15" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r="1" fill="#aac298" opacity=".27"/></pattern></defs><path fill="url(#dots)" d="M0 0h420v330H0z"/><g class="orbit-grid"><circle cx="255" cy="164" r="132"/><circle cx="255" cy="164" r="98"/><circle cx="255" cy="164" r="64"/><circle cx="255" cy="164" r="30"/><path d="M98 164h314M255 7v314M145 54l220 220M145 274 365 54"/></g><path class="orbit-accent" d="M157 164a98 98 0 0 1 98-98m0 196a98 98 0 0 0 98-98m-98 0 70-70"/><circle class="orbit-signal" cx="325" cy="94" r="6"/><circle class="orbit-signal faint" cx="255" cy="164" r="4"/></svg>
     </section>
     <div class="signals">
-      <section class="panel metric"><div class="eyebrow">SCOPE DELIVERED</div><div class="number" id="percent">—</div><progress id="progress" max="100" value="0" aria-label="Current scope delivered"></progress><p id="scope">Waiting for the board</p></section>
+      <section class="panel metric"><div class="eyebrow">TASKS COMPLETED</div><div class="number" id="percent">—</div><progress id="progress" max="100" value="0" aria-label="Current scope delivered"></progress><p id="scope">Waiting for the board</p></section>
       <section class="panel metric"><div class="eyebrow">ESTIMATED FINISH</div><div class="forecast" id="forecast">Waiting for data</div><p id="forecast-note"></p><details><summary>How we estimate</summary><p id="forecast-method">The estimate is based on four rolling weeks of completed tasks. It needs at least five deliveries across two weeks, with at least one in the last seven days. The range is a slower-to-faster pace scenario for the current scope, not a deadline or probability.</p><p id="forecast-pace"></p></details></section>
-      <section class="panel metric next"><div class="eyebrow">OPERATOR FOCUS</div><div id="focus"><p>Waiting for the board.</p></div></section>
+      <section class="panel metric next"><div class="eyebrow">WHAT NEEDS ATTENTION</div><div id="focus"><p>Waiting for the board.</p></div></section>
     </div>
     <section class="panel history" aria-labelledby="history-title">
-      <div class="history-head"><div><div class="eyebrow">RELEASE SIGNAL</div><h2 id="history-title">Delivery vs. new scope</h2><p id="scope-note">Waiting for recent task activity.</p></div><div class="history-legend"><span class="legend-add">Added</span><span class="legend-done">Delivered</span></div></div>
+      <div class="history-head"><div><div class="eyebrow">PROJECT TREND</div><h2 id="history-title">Tasks added vs. completed</h2><p id="scope-note">Waiting for recent task activity.</p></div><div class="history-legend"><span class="legend-add">Added</span><span class="legend-done">Delivered</span></div></div>
       <ol id="history-weeks" class="history-weeks" aria-label="Rolling weekly task activity, oldest to newest"></ol>
       <p class="history-foot">Last 28 days · counts only tasks still on this board; archived, removed, or reopened deliveries may not appear.</p>
     </section>
     <section class="work" aria-labelledby="work-title">
       <div class="section-head"><div><div class="eyebrow">02 / DELIVERY FLOW</div><h2 id="work-title">Work in motion</h2></div><button class="primary" id="new-task" disabled>＋ New task</button></div>
+      <div class="task-toolbar"><label for="task-search">Find tasks<input id="task-search" type="search" placeholder="Search tasks or workers"></label><label for="stage-filter">Task status<select id="stage-filter"><option value="">All statuses</option><option value="upcoming">Queued</option><option value="running">In progress</option><option value="review">In review</option><option value="blocked">Blocked</option><option value="done">Completed</option></select></label><button id="clear-filter" type="button" hidden>Clear filters</button></div>
+      <p id="board-guidance" class="micro">Open a task to update it. Columns reflect the task’s state in Hermes.</p><p id="filter-result" role="status" class="micro"></p>
       <div class="lanes" id="lanes" aria-label="Project tasks by stage"></div>
     </section>
     <section class="work" aria-labelledby="crew-title"><div class="section-head"><div><div class="eyebrow">03 / CREW TELEMETRY</div><h2 id="crew-title">Agent roster</h2></div><p>Task activity on this board</p></div><div class="crew" id="crew"></div></section>
@@ -44,13 +47,25 @@
     <div class="dialog-head"><span class="eyebrow">PROJECT SETUP</span><button class="close" type="button" aria-label="Close project setup">×</button></div>
     <h2 id="project-heading">Add project</h2><p>Keep each project’s tasks on its own board. No agents start when you create one.</p>
     <form id="project-form">
-      <label>Start with<select name="kind"><option value="blank">Empty project</option><option value="github">GitHub repository</option></select></label>
-      <div id="github-fields" hidden><label>GitHub repository<input name="repo" maxlength="300" autocapitalize="off" spellcheck="false" placeholder="https://github.com/owner/repo or owner/repo" aria-describedby="github-hint"></label><p id="github-hint" class="muted">Downloads a local copy for coding tasks. It doesn’t import issues, open pull requests, or modify GitHub. Private repos need Git access set up on this PC.</p></div>
+      <label>Start with<select name="kind"><option value="blank">Empty project</option><option value="github">GitHub repository</option><option value="local">Git checkout on this PC</option></select></label>
+      <div id="github-fields" data-source="github" hidden><label>GitHub repository<input name="repo" maxlength="300" autocapitalize="off" spellcheck="false" placeholder="https://github.com/owner/repo or owner/repo" aria-describedby="github-hint"></label><p id="github-hint" class="muted">Downloads a local copy for coding tasks. It doesn’t import issues, open pull requests, or modify GitHub. Private repos need Git access set up on this PC.</p><button type="button" data-check-repo>Check GitHub access</button><p data-repo-status role="status" class="micro"></p></div>
+      <div data-source="local" hidden><label>Local Git folder<input name="localPath" maxlength="1500" placeholder="e.g. C:/GitHub Repos/MyProject"></label><p class="micro">Paste the full path to the root of your existing checkout. Nothing is downloaded or moved.</p></div>
       <label><span id="project-name-label">Project name</span><input name="name" maxlength="100" required placeholder="e.g. Website redesign"></label>
       <label>Goal (optional)<input name="description" maxlength="300" placeholder="What are you trying to deliver?"></label>
       <p id="project-status" role="status" hidden></p><p id="project-error" role="alert" class="error" hidden></p>
       <button class="primary" type="submit">Create project</button>
     </form>
+  </dialog>
+  <dialog id="settings-dialog" aria-labelledby="settings-heading">
+    <div class="dialog-head"><span class="eyebrow">PROJECT</span><button class="close" type="button" aria-label="Close project settings">×</button></div>
+    <h2 id="settings-heading">Project settings</h2><p id="settings-status" role="status"></p><p id="settings-error" class="error" role="alert" tabindex="-1"></p>
+    <div id="settings-fields" hidden>
+      <form id="project-details-form" class="settings-form"><h3>Name and goal</h3><label>Project name<input name="name" maxlength="100" required></label><label>Goal in AgenticOps<input name="goal" maxlength="300"></label><button type="submit">Save details</button></form>
+      <form id="project-workspace-form" class="settings-form"><h3>Repository for coding tasks</h3><p id="current-workspace" class="micro"></p><label>Change repository<select name="kind"><option value="local">Git checkout on this PC</option><option value="github">Download from GitHub</option><option value="blank">Disconnect repository</option></select></label>
+       <div data-source="local"><label>Local Git folder<input name="localPath" maxlength="1500" placeholder="e.g. C:/GitHub Repos/MyProject"></label></div>
+       <div data-source="github" hidden><label>GitHub repository<input name="repo" maxlength="300" placeholder="owner/repo"></label><button type="button" data-check-repo>Check GitHub access</button><p data-repo-status role="status" class="micro"></p></div><p class="micro">This affects future coding tasks only. Existing checkouts are not moved or deleted.</p><button type="submit">Save repository</button></form>
+      <form id="archive-project-form" class="settings-form"><h3>Archive project</h3><p>Hides the project and keeps its board data recoverable. Does not delete the repository.</p><label>Type the project name to confirm<input name="confirm" maxlength="100" required></label><button type="submit">Archive project</button></form><p id="archive-default" class="micro" hidden>The Default project cannot be archived.</p>
+    </div>
   </dialog>
   <dialog id="detail" aria-labelledby="task-heading"><div class="dialog-head"><span class="eyebrow">TASK INSPECTOR</span><button class="close" type="button" aria-label="Close task inspector">×</button></div><div id="task-detail" aria-live="polite"><h2 id="task-heading">Loading task…</h2></div></dialog>
   <dialog id="create" aria-labelledby="create-heading">
@@ -58,11 +73,11 @@
     <h2 id="create-heading">New task</h2><p>Tasks stay unassigned until you select a worker.</p>
     <form id="create-form">
       <label>Task title<input name="title" maxlength="140" required></label>
-      <label>Brief <span class="muted">(optional)</span><textarea name="notes" rows="4" maxlength="6000" placeholder="What should be delivered, and how will it be verified?"></textarea></label>
-      <label>Workspace<select name="workspace" aria-describedby="workspace-hint"><option value="scratch">Scratch · temporary</option><option value="worktree">Git worktree · isolated branch</option></select></label>
+      <label>Brief <span class="muted">(optional)</span><textarea name="notes" rows="4" maxlength="6000" placeholder="Example: Compare three backup tools. Include price and Windows support, then recommend one."></textarea></label>
+      <label>Workspace<select name="workspace" aria-describedby="workspace-hint"><option value="scratch">Written result · temporary files</option><option value="worktree">Code changes · separate Git branch</option></select></label>
       <p class="muted" id="workspace-hint"></p>
       <label>Wait for <span class="muted">(optional)</span><select name="parent"><option value="">No dependency</option></select></label>
-      <p id="create-error" class="error" role="alert" hidden></p><button class="primary" type="submit">Create task</button>
+      <p class="micro">If you pick a task under “Wait for”, this task can’t start until that one is complete.</p><p id="create-error" class="error" role="alert" hidden></p><button class="primary" type="submit">Create task</button>
     </form>
   </dialog>
 </body>

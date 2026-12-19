@@ -1,6 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { githubRepo, projectInput, createProject } from './projects.mjs';
+import { githubRepo, projectInput, localCheckout, createProject } from './projects.mjs';
+
+test('local checkout trims quotes, preserves spaces, and does not create on validation failure', async () => {
+  const path='C:/GitHub Repos/My Project';
+  assert.equal(await localCheckout(` "${path}" `, async value => {assert.equal(value,path);return value;}),path);
+  await assert.rejects(localCheckout('C:/wrong',async()=>null),{status:400});
+  await assert.rejects(createProject({kind:'local',name:'Local',localPath:'bad'}, {list:async()=>[],validateLocal:value=>localCheckout(value,async()=>null),create:async()=>assert.fail('Should not create')}),{status:400});
+});
 
 test('accepts GitHub links and owner/repo; rejects other hosts and extra URL parts', () => {
   for (const input of ['  OpenAI/whisper  ', 'https://github.com/OpenAI/whisper.git/', 'github.com/OpenAI/whisper']) assert.equal(githubRepo(input).url, 'https://github.com/OpenAI/whisper.git');
