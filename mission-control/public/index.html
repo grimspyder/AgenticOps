@@ -14,7 +14,7 @@
   <a href="#main" class="skip">Skip to mission overview</a>
   <header class="topbar"><div class="shell bar">
     <div class="brand"><span class="mark" aria-hidden="true"><svg viewBox="0 0 36 36"><path d="M18 5 31 18 18 31 5 18Z M18 11 25 18 18 25 11 18Z M2 18h9m14 0h9"/></svg></span><strong>Agentic<span>Ops</span></strong><small>MISSION CONTROL</small></div>
-    <div class="controls"><label for="boards" class="sr">Project board</label><select id="boards" disabled><option>Loading boards…</option></select><button id="refresh" type="button" title="Refresh board" aria-label="Refresh board">↻</button></div>
+    <div class="controls"><label for="boards" class="project-label">Project</label><select id="boards" disabled><option>Loading projects…</option></select><button id="refresh" type="button" title="Refresh projects and tasks" aria-label="Refresh projects and tasks">↻</button><button class="primary" id="add-project" type="button">＋ Add project</button></div>
   </div></header>
   <main class="shell" id="main">
     <div class="system" id="sync" role="status"><span class="dot"></span><span id="sync-text">Reading Hermes Kanban…</span></div>
@@ -40,6 +40,18 @@
     <section class="work" aria-labelledby="crew-title"><div class="section-head"><div><div class="eyebrow">03 / CREW TELEMETRY</div><h2 id="crew-title">Agent roster</h2></div><p>Task activity on this board</p></div><div class="crew" id="crew"></div></section>
     <footer><span>AGENTICOPS <b>×</b> HERMES KANBAN</span><span>Local workspace · Native task data</span></footer>
   </main>
+  <dialog id="project-dialog" aria-labelledby="project-heading">
+    <div class="dialog-head"><span class="eyebrow">PROJECT SETUP</span><button class="close" type="button" aria-label="Close project setup">×</button></div>
+    <h2 id="project-heading">Add project</h2><p>Keep each project’s tasks on its own board. No agents start when you create one.</p>
+    <form id="project-form">
+      <label>Start with<select name="kind"><option value="blank">Empty project</option><option value="github">GitHub repository</option></select></label>
+      <div id="github-fields" hidden><label>GitHub repository<input name="repo" maxlength="300" autocapitalize="off" spellcheck="false" placeholder="https://github.com/owner/repo or owner/repo" aria-describedby="github-hint"></label><p id="github-hint" class="muted">Downloads a local copy for coding tasks. It doesn’t import issues, open pull requests, or modify GitHub. Private repos need Git access set up on this PC.</p></div>
+      <label><span id="project-name-label">Project name</span><input name="name" maxlength="100" required placeholder="e.g. Website redesign"></label>
+      <label>Goal (optional)<input name="description" maxlength="300" placeholder="What are you trying to deliver?"></label>
+      <p id="project-status" role="status" hidden></p><p id="project-error" role="alert" class="error" hidden></p>
+      <button class="primary" type="submit">Create project</button>
+    </form>
+  </dialog>
   <dialog id="detail" aria-labelledby="task-heading"><div class="dialog-head"><span class="eyebrow">TASK INSPECTOR</span><button class="close" type="button" aria-label="Close task inspector">×</button></div><div id="task-detail" aria-live="polite"><h2 id="task-heading">Loading task…</h2></div></dialog>
   <dialog id="create" aria-labelledby="create-heading">
     <div class="dialog-head"><span class="eyebrow">HERMES KANBAN</span><button class="close" type="button" aria-label="Close new task form">×</button></div>
