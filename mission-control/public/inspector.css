@@ -11,3 +11,13 @@
 #review-form {display:block}
 #review-form label {display:block;margin-bottom:5px}
 .review-buttons {display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.project-label {color:var(--muted);font-size:.8rem}
+#boards {min-width:0;max-width:min(34vw,255px);text-overflow:ellipsis}
+#add-project {white-space:nowrap}
+#project-form {display:grid;gap:12px;margin-top:16px}
+#project-form label {min-width:0;display:block}
+#project-form input,#project-form select {width:100%;min-width:0;margin-top:4px}
+#github-hint {font-size:.82rem;margin-top:6px}
+#project-status {color:var(--teal)}
+@media(max-width:720px){.topbar .bar{flex-wrap:wrap;padding-block:10px}.topbar .controls{flex:1 1 100%;min-width:0;gap:8px}.topbar #boards{flex:1 1 0;width:0;max-width:none}}
+@media(max-width:400px){.topbar .project-label{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}}

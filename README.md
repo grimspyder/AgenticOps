@@ -7,7 +7,7 @@ An early Hermes-native project operations cockpit. Hermes Kanban is the source o
 Install Node.js 18+, Git, and [Hermes Agent](https://hermes-agent.nousresearch.com/docs); make sure `hermes` is on PATH. If you don't already have the preview checkout:
 
 ```bash
-git clone --branch hermes-mission-control https://github.com/grimspyder/AgenticOps.git
+git clone https://github.com/grimspyder/AgenticOps.git
 cd AgenticOps
 ```
 
@@ -23,8 +23,8 @@ The app reads the default Hermes profile's Kanban boards. The roster shows board
 
 ### First task
 
-1. Select an existing board, or create one with `hermes kanban boards create agenticops --name AgenticOps` and reload the page.
-2. Click **New task**. Choose scratch for work that only needs a written result, or configure a Git worktree as shown below. Leave the task unassigned if you only want to plan it.
+1. Select an existing project or click **Add project**. Start with an **Empty project**, or select **GitHub repository** and paste a GitHub URL or `owner/repo`. GitHub setup downloads a local copy and configures the project for Git worktrees; it does not import issues or write to GitHub. Private repositories require existing non-interactive Git access. Checkouts live under `~/.agenticops/repositories` unless you set `AGENTICOPS_REPOS_DIR`.
+2. Click **New task**. Use scratch for work that only needs a written result. GitHub projects are already set up for worktrees; for a project you created without GitHub, you can point it at an existing checkout as shown below. Leave the task unassigned if you only want to plan it.
 3. Open the task to assign a worker, inspect evidence, or make a review decision. Check `hermes profile list` for installed profiles. The preview roster uses `default`, `codewright`, `scout`, and `validator`.
 
 ### Workspaces and dependencies

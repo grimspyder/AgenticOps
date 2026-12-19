@@ -1,7 +1,10 @@
 import { createServer } from 'node:http';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { readFile, realpath } from 'node:fs/promises';
+import { readFile, realpath, mkdir, mkdtemp, rm } from 'node:fs/promises';
+import { homedir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { createProject } from './projects.mjs';
 import { summarize } from './public/model.mjs';
 import { taskOptions } from './task-options.mjs';
 import { command as reviewCommand } from './public/review.mjs';
@@ -22,7 +25,7 @@ const host = `127.0.0.1:${port}`;
 const origin = `http://${host}`;
 const profiles = ['default', 'codewright', 'scout', 'validator'];
 const assets = { '/': ['index.html', 'text/html'], '/app.mjs': ['app.mjs', 'text/javascript'], '/model.mjs': ['model.mjs', 'text/javascript'], '/inspector.mjs': ['inspector.mjs', 'text/javascript'], '/review.mjs': ['review.mjs', 'text/javascript'], '/style.css': ['style.css', 'text/css'], '/inspector.css': ['inspector.css', 'text/css'], '/forecast.css': ['forecast.css', 'text/css'] };
-const slug = /^[a-z0-9][a-z0-9-]{0,63}$/;
+const slug = /^[a-z0-9][a-z0-9_-]{0,63}$/;
 const taskId = /^t_[a-f0-9]{8,64}$/;
 const pending = new Map();
 const reviewWrites = new Set();
@@ -76,6 +79,26 @@ function text(value, max, label, optional = false) {
   requireValue(typeof value === 'string' && value.length <= max && !value.includes('\0') && (optional || value.trim()), `Invalid ${label} (up to ${max} characters).`);
   return value.trim();
 }
+const repositoryRoot = resolve(process.env.AGENTICOPS_REPOS_DIR || join(homedir(), '.agenticops', 'repositories'));
+let creatingProject = false;
+async function cloneRepository(url, projectSlug) {
+  let directory;
+  try {
+    await mkdir(repositoryRoot,{recursive:true});
+    directory = await mkdtemp(join(repositoryRoot,`${projectSlug}-`));
+  } catch { requireValue(false,'Could not create the local checkout folder. Check write access to the AgenticOps repositories folder.',502); }
+  const checkout = join(directory,'checkout');
+  try {
+    await run('git',['-c','core.hooksPath=/dev/null','clone','--template=','--no-recurse-submodules','--',url,checkout],{
+      windowsHide:true, timeout:120000, maxBuffer:1024*1024,
+      env:{...process.env,GIT_TERMINAL_PROMPT:'0',GCM_INTERACTIVE:'never',GIT_ALLOW_PROTOCOL:'https'},
+    });
+    return checkout;
+  } catch (err) {
+    await rm(directory,{recursive:true,force:true}).catch(() => {});
+    requireValue(false,err.code==='ENOENT' ? 'Git is not installed or not on PATH.' : err.killed ? 'The repository download timed out. Try again or check your connection.' : 'Could not download the repository. Check the address and your connection. For private repositories, Git on this PC must already have access.',502);
+  }
+}
 const server = createServer(async (req, res) => {
   res.setHeader('Cache-Control', 'no-store');
   res.setHeader('X-Content-Type-Options', 'nosniff');
@@ -93,9 +116,24 @@ const server = createServer(async (req, res) => {
       const [file, type] = assets[path]; return send(200, await readFile(new URL(`./public/${file}`, import.meta.url)), type);
     }
     if (req.method === 'GET' && path === '/api/health') return send(200, {status:'ok'});
-    if (req.method === 'GET' && path === '/api/boards') return send(200, await boards());
+    if (req.method === 'GET' && path === '/api/boards') return send(200, await boards(url.searchParams.get('refresh') === '1'));
     if (req.method === 'POST') {
       requireValue(req.headers['x-agenticops'] === 'local' && (!req.headers.origin || req.headers.origin === origin) && req.headers['sec-fetch-site'] !== 'cross-site', 'Cross-origin writes are not allowed.', 403);
+    }
+    if (req.method === 'POST' && path === '/api/boards') {
+      const data = await body(req);
+      requireValue(!creatingProject,'A project is already being added. Wait for it to finish.',409);
+      creatingProject = true;
+      try {
+        const board = await createProject(data,{
+          list:boardList, clone:cloneRepository,
+          create:({name,slug,description},checkout) => cli(['boards','create',`--name=${name}`,
+            `--description=${description}`,...(checkout ? [`--default-workdir=${checkout}`] : []),'--',slug],false),
+        });
+        await pending.get('boards')?.catch(()=>{});
+        boardCache = undefined;
+        return send(201,board);
+      } finally { creatingProject = false; }
     }
     const match = path.match(/^\/api\/boards\/([^/]+)(?:\/tasks(?:\/([^/]+)(?:\/(comment|assign|log|review))?)?)?$/);
     if (!match) return send(404, {error:'Not found.'});

@@ -5,7 +5,9 @@ const $ = (s, root = document) => root.querySelector(s);
 const escape = x => String(x ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const label = x => ({triage:'Triage',todo:'Waiting on dependencies',ready:'Ready',scheduled:'Scheduled',running:'In flight',review:'In review',blocked:'Blocked',done:'Delivered'}[x] || x);
 const roster = [['default','FX','Felix','Coordinator'],['codewright','CW','CodeWright','Engineering'],['scout','SC','Scout','Research'],['validator','VA','Validator','Verification']];
-const state = {board:null, boards:[], tasks:[], selected:null, snapshot:null, loading:false, revision:0, timer:null, key:crypto.randomUUID(), logTimer:null, logLoading:false};
+let preferredProject;
+try { preferredProject=localStorage.getItem('agenticops.project'); } catch {}
+const state = {board:preferredProject || null, boards:[], tasks:[], selected:null, snapshot:null, loading:false, revision:0, timer:null, key:crypto.randomUUID(), logTimer:null, logLoading:false};
 const date = seconds => new Intl.DateTimeFormat(undefined,{month:'short',day:'numeric',year:'numeric'}).format(new Date(seconds * 1000));
 function relative(seconds) {
   if (!seconds) return 'Time unavailable';
@@ -57,10 +59,11 @@ function render(snapshot) {
   $('#lanes').innerHTML = lanes.map(([key,title]) => `<section class="lane" aria-label="${title}"><h3><span class="status-dot tone-${key}"></span>${title}<b>${groups[key].length}</b></h3>${groups[key].length ? groups[key].map(t => `<button class="card" data-task="${escape(t.id)}"><span class="micro">${escape(label(t.status))}</span><strong>${escape(t.title)}</strong><span class="micro">${escape(t.assignee || 'Unassigned')}</span></button>`).join('') : '<p class="empty">Nothing here</p>'}</section>`).join('');
   $('#crew').innerHTML = roster.map(([id, initials, name, role]) => { const running = state.tasks.filter(t => t.assignee === id && t.status === 'running'); const review = state.tasks.filter(t => t.assignee === id && t.status === 'review'); const blocked = state.tasks.filter(t => t.assignee === id && t.status === 'blocked'); const activity = running[0] ? `In flight: ${running[0].title}` : blocked[0] ? `Blocked: ${blocked[0].title}` : review[0] ? `In review: ${review[0].title}` : 'No active task on this board'; return `<article class="crew-card"><div><span class="monogram">${initials}</span><span><strong>${name}</strong><br><span class="micro">${role}</span></span></div><p class="micro">${escape(activity)}</p></article>`; }).join('');
 }
-async function loadBoards() {
-  state.boards = await api('/api/boards');
-  if (!state.boards.length) { $('#boards').innerHTML = '<option>No boards available</option>'; $('#direction').textContent = 'Create a Hermes Kanban board to get started.'; sync('No boards found'); return; }
-  if (!state.boards.some(b => b.slug === state.board)) state.board = state.boards.find(b=>b.slug==='agenticops')?.slug || state.boards[0].slug;
+async function loadBoards(force = false) {
+  state.boards = await api(`/api/boards${force ? '?refresh=1' : ''}`);
+  if (!state.boards.length) { $('#boards').innerHTML = '<option>No projects yet</option>'; $('#boards').disabled=true; $('#direction').textContent = 'Select Add project to get started.'; sync('No projects found'); return; }
+  const next = state.boards.some(b=>b.slug===state.board) ? state.board : state.boards.find(b=>b.slug==='agenticops')?.slug || state.boards[0].slug;
+  if (next!==state.board) selectProject(next);
   $('#boards').innerHTML = optionHTML(); $('#boards').disabled = false;
   await load();
 }
@@ -136,12 +139,46 @@ document.addEventListener('click', event=>{
   }
 });
 $('#detail').addEventListener('close',()=>{state.selected=null;});
-$('#boards').addEventListener('change',e=>{
-  state.board=e.target.value; state.revision++; state.snapshot=null; state.tasks=[];
-  $('#new-task').disabled=true; $('#lanes').replaceChildren(); $('#focus').textContent='Loading board…';
-  if($('#detail').open) $('#detail').close(); load();
+function selectProject(slug) {
+  state.board=slug; state.revision++; state.snapshot=null; state.tasks=[];
+  try { localStorage.setItem('agenticops.project',slug); } catch {}
+  $('#new-task').disabled=true; $('#lanes').replaceChildren(); $('#focus').textContent='Loading project…';
+  if($('#detail').open) $('#detail').close();
+}
+$('#boards').addEventListener('change',e=>{selectProject(e.target.value);load();});
+$('#refresh').addEventListener('click',()=>loadBoards(true).catch(reportConnectionError));
+const projectDialog = $('#project-dialog'), projectForm = $('#project-form');
+function updateProjectForm() {
+  const github = projectForm.elements.kind.value === 'github';
+  $('#github-fields').hidden = !github;
+  projectForm.elements.repo.disabled = !github;
+  projectForm.elements.repo.required = github;
+  projectForm.elements.name.required = !github;
+  $('#project-name-label').textContent = github ? 'Project name (optional, defaults to the repo name)' : 'Project name';
+  $('button[type=submit]',projectForm).textContent = github ? 'Add GitHub project' : 'Create project';
+}
+projectForm.elements.kind.addEventListener('change',updateProjectForm);
+$('#add-project').addEventListener('click',()=>{
+  $('#project-error').hidden=true; updateProjectForm(); projectDialog.showModal();
 });
-$('#refresh').addEventListener('click',load);
+projectDialog.addEventListener('cancel',e=>{if(projectForm.ariaBusy==='true') e.preventDefault();});
+projectForm.addEventListener('submit',async e=>{
+  e.preventDefault();
+  const data=Object.fromEntries(new FormData(projectForm));
+  const button=$('button[type=submit]',projectForm), close=$('.close',projectDialog), status=$('#project-status'), error=$('#project-error');
+  const inputs=[...projectForm.querySelectorAll('input,select')];
+  button.disabled=close.disabled=true; inputs.forEach(el=>el.disabled=true); projectForm.ariaBusy='true';
+  error.hidden=true; status.hidden=false; status.textContent=data.kind==='github'?'Downloading the repository and creating your project…':'Creating your project…';
+  try {
+    const board=await api('/api/boards',{method:'POST',body:JSON.stringify(data)});
+    state.boards=[...state.boards.filter(b=>b.slug!==board.slug),board];
+    selectProject(board.slug); $('#boards').innerHTML=optionHTML(); $('#boards').disabled=false;
+    projectForm.reset(); projectDialog.close();
+    await load();
+    if(!$('#new-task').disabled) $('#new-task').focus();
+  } catch(e) {error.textContent=e.message;error.hidden=false;}
+  finally {button.disabled=close.disabled=false;inputs.forEach(el=>el.disabled=false);updateProjectForm();status.hidden=true;projectForm.ariaBusy='false';}
+});
 const workspaceField = $('#create-form select[name=workspace]');
 function updateWorkspaceHint() {
   const repo = state.snapshot?.board?.default_workdir;
@@ -190,7 +227,8 @@ $('#task-detail').addEventListener('submit', async e => {
   finally {buttons.forEach(b=>b.disabled=false);}
 });
 $('#task-detail').addEventListener('submit',async e=>{if(!['comment-form','assign-form'].includes(e.target.id)) return; e.preventDefault(); const form=e.target, id=state.selected, board=state.board; const b=$('button[type=submit]',form), err=$('#detail-error'); b.disabled=true; err.hidden=true; try{if(form.id==='comment-form'){await api(`/api/boards/${encodeURIComponent(board)}/tasks/${encodeURIComponent(id)}/comment`,{method:'POST',body:JSON.stringify({text:new FormData(form).get('comment')})});}else if(form.id==='assign-form'){if(!confirm('Assign this task? Hermes may dispatch a worker immediately if it is ready.')) return; await api(`/api/boards/${encodeURIComponent(board)}/tasks/${encodeURIComponent(id)}/assign`,{method:'POST',body:JSON.stringify({profile:new FormData(form).get('profile')})});} await load(); if(state.selected===id) await openTask(id);}catch(e){err.hidden=false;err.textContent=e.message;}finally{b.disabled=false;}});
-loadBoards().catch(e=>{notice(`Could not connect to Hermes: ${e.message}`);sync('Hermes unavailable',true);});
+function reportConnectionError(e) { notice(`Could not load projects: ${e.message}`);sync('Hermes unavailable',true); }
+loadBoards().catch(reportConnectionError);
 state.timer=setInterval(()=>{if(!document.hidden) load();},30000);
 state.logTimer=setInterval(()=>{if(!document.hidden && $('#detail').open && $('#worker-output')?.open) loadLog();},15000);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden) load();});
