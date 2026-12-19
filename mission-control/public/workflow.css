@@ -1,0 +1,19 @@
+#project-settings {margin-top:14px}
+#retry-panel {display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+#retry-panel[hidden],.task-toolbar [hidden],.settings-form[hidden] {display:none}
+.task-toolbar {display:grid;grid-template-columns:minmax(0,1fr) minmax(130px,220px) auto;align-items:end;gap:10px;margin:14px 0 8px}
+.task-toolbar label {min-width:0}
+.task-toolbar input,.task-toolbar select,.settings-form input,.settings-form select,.manage-task input,.manage-task select {display:block;min-width:0;width:100%;margin-top:4px}
+#filter-result {margin:6px 0}
+#project-workspace-form [data-check-repo],#project-form [data-check-repo] {margin-top:6px}
+.settings-form,.manage-task form {display:grid;gap:10px}
+.settings-form {padding-block:14px;border-bottom:1px solid var(--line)}
+#current-workspace,.result p,.task-section li {overflow-wrap:anywhere}
+#settings-status:not(:empty),#settings-error:not(:empty) {padding-block:8px}
+.next-action {margin-top:12px;padding:12px 14px;background:#242e24;border-left:3px solid var(--lime);border-radius:6px}
+.next-action p {margin-top:4px}
+.manage-task details {padding:8px 0;border-top:1px solid var(--line)}
+.manage-task details[open] form {margin-top:8px}
+.action-hint {margin-top:8px}
+.dependencies button {text-align:left;max-width:100%;overflow-wrap:anywhere}
+@media(max-width:650px){.task-toolbar{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.task-toolbar #clear-filter{grid-column:1/-1;justify-self:start}.lanes{display:grid;grid-template-columns:minmax(0,1fr);overflow:visible}.lane[data-empty=true]{display:none}.lane{width:100%;min-width:0;min-height:auto}.card strong{overflow-wrap:anywhere}}
